@@ -25,7 +25,15 @@ export function OverlayApp() {
   const [hovered, setHovered] = useState(false);
   const [spotifyConnected, setSpotifyConnected] = useState(false);
   const [updateBanner, setUpdateBanner] = useState<string | null>(null);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
   const [backdropTone, setBackdropTone] = useState<BackdropTone>("light");
+
+  const flashStatusToast = useCallback((msg: string, durationMs = 2400) => {
+    setStatusToast(msg);
+    window.setTimeout(() => {
+      setStatusToast((prev) => (prev === msg ? null : prev));
+    }, durationMs);
+  }, []);
 
   const palette = getThemePalette(config.theme);
 
@@ -66,15 +74,26 @@ export function OverlayApp() {
     try {
       const status = await tauriApi.getSpotifyStatus();
       if (status.hasClientId) {
-        const res = await tauriApi.connectSpotify("");
-        setSpotifyConnected(res.connected);
-        return;
+        flashStatusToast("Opening browser to sign in to Spotify…", 4000);
+        try {
+          const res = await tauriApi.connectSpotify("");
+          setSpotifyConnected(res.connected);
+          if (res.connected) {
+            flashStatusToast("Spotify Connected · Play any song!", 2600);
+          }
+          return;
+        } catch {
+          if (status.hasDefaultClientId) {
+            flashStatusToast("Spotify sign-in cancelled · Click Connect to retry", 2600);
+            return;
+          }
+        }
       }
     } catch {
-      // Fall through to Settings setup if OAuth cancelled or Client ID needed
+      // Fall through to Settings if status lookup fails
     }
     tauriApi.openSettings().catch(() => {});
-  }, []);
+  }, [flashStatusToast]);
 
   const handleStartDrag = useCallback(async () => {
     if (locked) return;
@@ -181,7 +200,7 @@ export function OverlayApp() {
         </div>
       </div>
 
-      <ModeToast message={updateBanner ?? toastMessage} palette={palette} />
+      <ModeToast message={updateBanner ?? statusToast ?? toastMessage} palette={palette} />
     </main>
   );
 }
