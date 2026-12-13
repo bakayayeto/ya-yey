@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
@@ -14,6 +14,7 @@ import {
   Copy,
   Database,
   Download,
+  ExternalLink,
   KeyRound,
   Link2,
   Link2Off,
@@ -47,6 +48,7 @@ export function SettingsPanel() {
   const [spotifyBusy, setSpotifyBusy] = useState(false);
   const [spotifyNotice, setSpotifyNotice] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
+  const spotifySectionRef = useRef<HTMLElement | null>(null);
 
   const [shortcutInput, setShortcutInput] = useState(config.clickThroughShortcut);
   const [shortcutNotice, setShortcutNotice] = useState<string | null>(null);
@@ -105,16 +107,25 @@ export function SettingsPanel() {
   }, []);
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
+    let unlistenUpdates: (() => void) | null = null;
+    let unlistenSpotify: (() => void) | null = null;
     tauriApi
       .onCheckUpdates(() => {
         handleCheckUpdates();
       })
       .then((fn) => {
-        unlisten = fn;
+        unlistenUpdates = fn;
+      });
+    tauriApi
+      .onFocusSpotify(() => {
+        spotifySectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      })
+      .then((fn) => {
+        unlistenSpotify = fn;
       });
     return () => {
-      if (unlisten) unlisten();
+      if (unlistenUpdates) unlistenUpdates();
+      if (unlistenSpotify) unlistenSpotify();
     };
   }, [handleCheckUpdates]);
 
@@ -132,16 +143,33 @@ export function SettingsPanel() {
   };
 
   const handleConnectSpotify = async () => {
+    const trimmed = clientIdInput.trim();
+    if (!trimmed && !spotifyStatus.hasClientId) {
+      setSpotifyNotice(
+        "One-time setup: click 'Open Spotify Dashboard' below, create a free app with Redirect URI http://127.0.0.1:43821/callback, paste its Client ID, then click Connect Spotify to sign in (including via Google).",
+      );
+      return;
+    }
     setSpotifyBusy(true);
-    setSpotifyNotice("Opening browser for Spotify PKCE sign-in…");
+    setSpotifyNotice(
+      "Opening your browser to Spotify — sign in (e.g. Continue with Google) and click Agree to bind Ya Yey…",
+    );
     try {
-      const status = await tauriApi.connectSpotify(clientIdInput.trim());
+      const status = await tauriApi.connectSpotify(trimmed);
       setSpotifyStatus(status);
       setSpotifyNotice("Connected securely via Windows Credential Manager.");
     } catch (err) {
       setSpotifyNotice(err instanceof Error ? err.message : String(err));
     } finally {
       setSpotifyBusy(false);
+    }
+  };
+
+  const handleOpenSpotifyDashboard = async () => {
+    try {
+      await tauriApi.openSpotifyDashboard();
+    } catch (err) {
+      setSpotifyNotice(err instanceof Error ? err.message : String(err));
     }
   };
 
@@ -472,6 +500,7 @@ export function SettingsPanel() {
 
         {/* 4. Spotify Playback Sync & OAuth PKCE Fallback */}
         <section
+          ref={spotifySectionRef}
           className="rounded-2xl p-4 space-y-3"
           style={{
             backgroundColor: palette.surfaceStrong,
@@ -574,21 +603,38 @@ export function SettingsPanel() {
               </button>
             </div>
 
-            <div className="flex gap-2 pt-1">
+            <div className="flex flex-wrap gap-2 pt-1">
               {!spotifyStatus.connected ? (
-                <button
-                  type="button"
-                  disabled={spotifyBusy || !clientIdInput.trim()}
-                  onClick={handleConnectSpotify}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
-                  style={{
-                    backgroundColor: palette.accent,
-                    color: palette.surface,
-                  }}
-                >
-                  <Link2 className="w-3.5 h-3.5" />
-                  {spotifyBusy ? "Waiting for Browser…" : "Connect Spotify (PKCE)"}
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={spotifyBusy}
+                    onClick={handleConnectSpotify}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    style={{
+                      backgroundColor: palette.accent,
+                      color: palette.surface,
+                    }}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    {spotifyBusy
+                      ? "Waiting for Browser…"
+                      : "Connect Spotify (Browser / Google)"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenSpotifyDashboard}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
+                    style={{
+                      backgroundColor: palette.surface,
+                      border: `1px solid ${palette.pillBorder}`,
+                      color: palette.textPrimary,
+                    }}
+                  >
+                    <ExternalLink className="w-3.5 h-3.5" />
+                    Open Spotify Dashboard
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"

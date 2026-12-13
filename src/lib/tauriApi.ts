@@ -96,6 +96,7 @@ export const tauriApi = {
     invoke<SpotifyStatusResponse>("connect_spotify", { clientId }),
   disconnectSpotify: () =>
     invoke<SpotifyStatusResponse>("disconnect_spotify"),
+  openSpotifyDashboard: () => invoke<void>("open_spotify_dashboard"),
   getCacheStats: () => invoke<CacheStatsResponse>("get_cache_stats"),
   clearLyricsCache: () => invoke<number>("clear_lyrics_cache"),
 
@@ -109,4 +110,6 @@ export const tauriApi = {
     listen<AppConfig>("yayey://config-changed", (e) => cb(e.payload)),
   onCheckUpdates: (cb: () => void): Promise<UnlistenFn> =>
     listen<boolean>("yayey://check-updates", () => cb()),
+  onFocusSpotify: (cb: () => void): Promise<UnlistenFn> =>
+    listen<boolean>("yayey://focus-spotify", () => cb()),
 };

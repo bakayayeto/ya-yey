@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { FloatingControlPill } from "../components/FloatingControlPill";
 import { LyricsDisplay } from "../components/LyricsDisplay";
@@ -19,8 +19,30 @@ export function OverlayApp() {
     locked,
   );
   const [hovered, setHovered] = useState(false);
+  const [spotifyConnected, setSpotifyConnected] = useState(false);
 
   const palette = getThemePalette(config.theme);
+
+  useEffect(() => {
+    tauriApi
+      .getSpotifyStatus()
+      .then((s) => setSpotifyConnected(s.connected))
+      .catch(() => {});
+  }, [config.spotifyClientId]);
+
+  const handleConnectSpotify = useCallback(async () => {
+    try {
+      const status = await tauriApi.getSpotifyStatus();
+      if (status.hasClientId) {
+        const res = await tauriApi.connectSpotify("");
+        setSpotifyConnected(res.connected);
+        return;
+      }
+    } catch {
+      // Fall through to Settings setup if OAuth cancelled or Client ID needed
+    }
+    tauriApi.openSettings().catch(() => {});
+  }, []);
 
   const handleStartDrag = useCallback(async () => {
     if (locked) return;
@@ -92,10 +114,12 @@ export function OverlayApp() {
             palette={palette}
             userOffsetMs={lyrics?.userOffsetMs ?? 0}
             hasTrack={Boolean(snapshot.track)}
+            spotifyConnected={spotifyConnected}
             onLock={toggleLock}
             onNudgeOffset={handleNudgeOffset}
             onCycleTheme={handleCycleTheme}
             onRefreshLyrics={handleRefreshLyrics}
+            onConnectSpotify={handleConnectSpotify}
             onOpenSettings={handleOpenSettings}
             onHide={handleHide}
             onStartDrag={handleStartDrag}
@@ -118,6 +142,8 @@ export function OverlayApp() {
             config={config}
             palette={palette}
             locked={locked}
+            spotifyConnected={spotifyConnected}
+            onConnectSpotify={handleConnectSpotify}
           />
         </div>
       </div>

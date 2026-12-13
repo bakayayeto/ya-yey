@@ -8,7 +8,9 @@ use tokio::sync::RwLock;
 
 use crate::config::AppConfig;
 use crate::lyrics::{LyricsPayload, LyricsService};
-use crate::playback::spotify_api::SPOTIFY_REDIRECT_URI;
+use crate::playback::spotify_api::{
+    open_spotify_developer_dashboard, resolve_spotify_client_id, SPOTIFY_REDIRECT_URI,
+};
 use crate::playback::types::PlaybackSnapshot;
 use crate::playback::{PlaybackCoordinator, EVENT_LYRICS_UPDATE};
 use crate::window::{
@@ -153,7 +155,8 @@ pub async fn save_overlay_bounds(
 
 #[tauri::command]
 pub async fn get_spotify_status(state: State<'_, AppState>) -> Result<SpotifyStatusResponse, String> {
-    let has_client_id = !state.config.read().await.spotify_client_id.trim().is_empty();
+    let configured = state.config.read().await.spotify_client_id.clone();
+    let has_client_id = !resolve_spotify_client_id(&configured).is_empty();
     Ok(SpotifyStatusResponse {
         connected: state.coordinator.spotify_client.is_connected(),
         redirect_uri: SPOTIFY_REDIRECT_URI,
@@ -166,12 +169,22 @@ pub async fn connect_spotify(
     state: State<'_, AppState>,
     client_id: String,
 ) -> Result<SpotifyStatusResponse, String> {
-    // Save validated client ID first
-    let sanitized_id = crate::security::sanitize::validate_spotify_client_id(&client_id)?;
+    let effective_raw = if client_id.trim().is_empty() {
+        let configured = state.config.read().await.spotify_client_id.clone();
+        resolve_spotify_client_id(&configured)
+    } else {
+        client_id
+    };
+
+    let sanitized_id = crate::security::sanitize::validate_spotify_client_id(&effective_raw)?;
     if sanitized_id.is_empty() {
-        return Err("Enter your Spotify Developer Client ID first.".into());
+        return Err(
+            "Enter your Spotify Client ID once (click 'Open Spotify Dashboard' to get one in 30s)."
+                .into(),
+        );
     }
-    {
+
+    if !client_id_is_default(&sanitized_id) {
         let mut cfg = state.config.write().await;
         cfg.spotify_client_id = sanitized_id.clone();
         cfg.save_to(&AppConfig::config_path())?;
@@ -191,6 +204,16 @@ pub async fn connect_spotify(
     })
 }
 
+fn client_id_is_default(id: &str) -> bool {
+    let def = crate::playback::spotify_api::default_spotify_client_id().trim();
+    !def.is_empty() && def == id
+}
+
+#[tauri::command]
+pub async fn open_spotify_dashboard() -> Result<(), String> {
+    open_spotify_developer_dashboard().map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 pub async fn disconnect_spotify(state: State<'_, AppState>) -> Result<SpotifyStatusResponse, String> {
     state
@@ -198,7 +221,8 @@ pub async fn disconnect_spotify(state: State<'_, AppState>) -> Result<SpotifySta
         .spotify_client
         .disconnect()
         .map_err(|e| e.to_string())?;
-    let has_client_id = !state.config.read().await.spotify_client_id.trim().is_empty();
+    let configured = state.config.read().await.spotify_client_id.clone();
+    let has_client_id = !resolve_spotify_client_id(&configured).is_empty();
     Ok(SpotifyStatusResponse {
         connected: false,
         redirect_uri: SPOTIFY_REDIRECT_URI,

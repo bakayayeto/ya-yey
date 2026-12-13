@@ -1,4 +1,4 @@
-import { Music2 } from "lucide-react";
+import { Link2, Music2 } from "lucide-react";
 import { getVisibleLyricSlots, type PlaybackSnapshot } from "../lib/syncMath";
 import { romanizeLine } from "../lib/transliterate";
 import type { AppConfig, LyricsPayload } from "../lib/tauriApi";
@@ -14,6 +14,8 @@ interface LyricsDisplayProps {
   config: AppConfig;
   palette: ThemePalette;
   locked: boolean;
+  spotifyConnected: boolean;
+  onConnectSpotify: () => void;
 }
 
 export function LyricsDisplay({
@@ -23,6 +25,8 @@ export function LyricsDisplay({
   config,
   palette,
   locked,
+  spotifyConnected,
+  onConnectSpotify,
 }: LyricsDisplayProps) {
   const alignClass =
     config.textAlign === "left"
@@ -62,16 +66,33 @@ export function LyricsDisplay({
           <span>Ya Yey · Waiting for Spotify</span>
         </div>
         {!locked && (
-          <p
-            className="mt-1 font-medium"
-            style={{
-              color: palette.textSecondary,
-              fontSize: `${Math.max(12, Math.round(config.fontSize * 0.46))}px`,
-              textShadow: sideShadow,
-            }}
-          >
-            Play a track in Spotify · Press {formatShortcutLabel(config.clickThroughShortcut)} to lock click-through
-          </p>
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
+            {!spotifyConnected && (
+              <button
+                type="button"
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={onConnectSpotify}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold shadow-xs transition-transform active:scale-95 cursor-pointer"
+                style={{
+                  backgroundColor: palette.accent,
+                  color: palette.surface,
+                }}
+              >
+                <Link2 className="w-3.5 h-3.5" />
+                <span>Connect Spotify</span>
+              </button>
+            )}
+            <p
+              className="font-medium"
+              style={{
+                color: palette.textSecondary,
+                fontSize: `${Math.max(11, Math.round(config.fontSize * 0.44))}px`,
+                textShadow: sideShadow,
+              }}
+            >
+              Play in Spotify · {formatShortcutLabel(config.clickThroughShortcut)} to lock
+            </p>
+          </div>
         )}
       </div>
     );

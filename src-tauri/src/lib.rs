@@ -74,6 +74,7 @@ pub fn run() {
             commands::get_spotify_status,
             commands::connect_spotify,
             commands::disconnect_spotify,
+            commands::open_spotify_dashboard,
             commands::get_cache_stats,
             commands::clear_lyrics_cache,
         ])

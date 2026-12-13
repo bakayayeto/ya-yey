@@ -13,6 +13,7 @@ use crate::window::{
 };
 
 pub const EVENT_CHECK_UPDATES: &str = "yayey://check-updates";
+pub const EVENT_FOCUS_SPOTIFY: &str = "yayey://focus-spotify";
 
 pub fn build_system_tray(
     app: &AppHandle,
@@ -41,6 +42,7 @@ pub fn build_system_tray(
 
     let toggle_backing = MenuItem::with_id(app, "toggle_backing", "Toggle Soft Backing", true, None::<&str>)?;
     let toggle_romanize = MenuItem::with_id(app, "toggle_romanize", "Toggle Romanization", true, None::<&str>)?;
+    let connect_spotify = MenuItem::with_id(app, "connect_spotify", "Connect Spotify...", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "open_settings", "Settings...", true, None::<&str>)?;
     let check_updates = MenuItem::with_id(app, "check_updates", "Check for Updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit Ya Yey", true, None::<&str>)?;
@@ -57,6 +59,7 @@ pub fn build_system_tray(
             &theme_submenu,
             &toggle_backing,
             &toggle_romanize,
+            &connect_spotify,
             &settings,
             &check_updates,
             &sep2,
@@ -108,6 +111,10 @@ pub fn build_system_tray(
                     };
                     let _ = app_h.emit(EVENT_CONFIG_CHANGED, &updated);
                 });
+            }
+            "connect_spotify" => {
+                let _ = open_settings_window(app);
+                let _ = app.emit(EVENT_FOCUS_SPOTIFY, true);
             }
             "open_settings" => {
                 let _ = open_settings_window(app);

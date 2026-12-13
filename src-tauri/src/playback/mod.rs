@@ -48,7 +48,12 @@ impl PlaybackCoordinator {
             loop {
                 let (pref, client_id) = {
                     let cfg = config_state.read().await;
-                    (cfg.playback_source, cfg.spotify_client_id.clone())
+                    (
+                        cfg.playback_source,
+                        crate::playback::spotify_api::resolve_spotify_client_id(
+                            &cfg.spotify_client_id,
+                        ),
+                    )
                 };
 
                 let mut snapshot: Option<PlaybackSnapshot> = None;

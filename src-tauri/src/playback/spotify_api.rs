@@ -24,9 +24,33 @@ pub const SPOTIFY_REDIRECT_URI: &str = "http://127.0.0.1:43821/callback";
 const SPOTIFY_LOOPBACK_ADDR: &str = "127.0.0.1:43821";
 const DEFAULT_ACCOUNTS_URL: &str = "https://accounts.spotify.com";
 const DEFAULT_API_URL: &str = "https://api.spotify.com";
+const SPOTIFY_DASHBOARD_URL: &str = "https://developer.spotify.com/dashboard";
 const SPOTIFY_SCOPES: &str = "user-read-currently-playing user-read-playback-state";
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
 const OAUTH_TIMEOUT: Duration = Duration::from_secs(180);
+
+/// Optional compile-time public PKCE Client ID (never a secret; RFC 7636 PKCE).
+pub fn default_spotify_client_id() -> &'static str {
+    option_env!("YAYEY_SPOTIFY_CLIENT_ID").unwrap_or("")
+}
+
+/// Resolve the effective Client ID from user config or optional compile-time default.
+pub fn resolve_spotify_client_id(configured: &str) -> String {
+    let trimmed = configured.trim();
+    if !trimmed.is_empty() {
+        trimmed.to_string()
+    } else {
+        default_spotify_client_id().trim().to_string()
+    }
+}
+
+/// Open the official Spotify Developer Dashboard in the user's browser (strict HTTPS allowlist).
+pub fn open_spotify_developer_dashboard() -> Result<(), SpotifyApiError> {
+    validate_https_url(SPOTIFY_DASHBOARD_URL, &["developer.spotify.com"])
+        .map_err(SpotifyApiError::OAuth)?;
+    webbrowser::open(SPOTIFY_DASHBOARD_URL)
+        .map_err(|e| SpotifyApiError::OAuth(format!("Failed to open browser: {e}")))
+}
 
 #[derive(Debug, Error)]
 pub enum SpotifyApiError {
@@ -167,6 +191,7 @@ impl SpotifyApiClient {
             pairs.append_pair("state", &state);
             pairs.append_pair("code_challenge_method", "S256");
             pairs.append_pair("code_challenge", &pkce.challenge);
+            pairs.append_pair("show_dialog", "true");
         }
 
         // Enforce HTTPS + Spotify host allowlist before opening browser

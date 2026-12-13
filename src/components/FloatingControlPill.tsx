@@ -1,6 +1,7 @@
 import {
   EyeOff,
   GripHorizontal,
+  Link2,
   Lock,
   Minus,
   Palette,
@@ -15,10 +16,12 @@ interface FloatingControlPillProps {
   palette: ThemePalette;
   userOffsetMs: number;
   hasTrack: boolean;
+  spotifyConnected: boolean;
   onLock: () => void;
   onNudgeOffset: (deltaMs: number) => void;
   onCycleTheme: () => void;
   onRefreshLyrics: () => void;
+  onConnectSpotify: () => void;
   onOpenSettings: () => void;
   onHide: () => void;
   onStartDrag: () => void;
@@ -29,10 +32,12 @@ export function FloatingControlPill({
   palette,
   userOffsetMs,
   hasTrack,
+  spotifyConnected,
   onLock,
   onNudgeOffset,
   onCycleTheme,
   onRefreshLyrics,
+  onConnectSpotify,
   onOpenSettings,
   onHide,
   onStartDrag,
@@ -124,6 +129,19 @@ export function FloatingControlPill({
           className="p-1 rounded-full hover:bg-black/5 transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
+        </button>
+      )}
+
+      {!spotifyConnected && (
+        <button
+          type="button"
+          onClick={onConnectSpotify}
+          title="Connect Spotify in browser"
+          className="flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold hover:bg-black/5 transition-colors cursor-pointer"
+          style={{ color: palette.accent }}
+        >
+          <Link2 className="w-3 h-3" />
+          <span>Spotify</span>
         </button>
       )}
 
