@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { getVersion } from "@tauri-apps/api/app";
 import { check } from "@tauri-apps/plugin-updater";
 import { relaunch } from "@tauri-apps/plugin-process";
 import {
@@ -60,6 +61,7 @@ export function SettingsPanel() {
 
   const [updateStatus, setUpdateStatus] = useState<string>("Ready to check");
   const [updateBusy, setUpdateBusy] = useState(false);
+  const [appVersion, setAppVersion] = useState<string>("0.1.1");
 
   useEffect(() => {
     setClientIdInput(config.spotifyClientId);
@@ -80,6 +82,9 @@ export function SettingsPanel() {
       .catch(() => {});
     isAutostartEnabled()
       .then(setAutostart)
+      .catch(() => {});
+    getVersion()
+      .then(setAppVersion)
       .catch(() => {});
   }, []);
 
@@ -239,7 +244,7 @@ export function SettingsPanel() {
             color: palette.accent,
           }}
         >
-          v0.1.0
+          v{appVersion}
         </span>
       </header>
 

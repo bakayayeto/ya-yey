@@ -57,6 +57,16 @@ pub fn run() {
     };
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(state) = app.try_state::<AppState>() {
+                let _ = crate::window::set_overlay_visible(app, &state.window_state, true);
+            }
+            if let Some(win) = app.get_webview_window(OVERLAY_LABEL) {
+                let _ = win.show();
+                let _ = win.unminimize();
+                let _ = win.set_always_on_top(true);
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())

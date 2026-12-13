@@ -1,6 +1,6 @@
 [package]
 name = "ya-yey"
-version = "0.1.0"
+version = "0.1.1"
 description = "Ya Yey — Ultra-lightweight live Spotify lyrics overlay for Windows"
 authors = ["bakayayeto"]
 license = "MIT"
@@ -20,6 +20,7 @@ tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
