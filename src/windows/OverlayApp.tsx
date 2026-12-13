@@ -8,7 +8,11 @@ import { useClickThrough } from "../hooks/useClickThrough";
 import { useOverlaySettings } from "../hooks/useOverlaySettings";
 import { usePlaybackSync } from "../hooks/usePlaybackSync";
 import { tauriApi } from "../lib/tauriApi";
-import { getNextThemeId, getThemePalette } from "../themes/palettes";
+import {
+  getNextThemeId,
+  getThemePalette,
+  type BackdropTone,
+} from "../themes/palettes";
 
 export function OverlayApp() {
   const { config, patchConfig } = useOverlaySettings();
@@ -21,18 +25,33 @@ export function OverlayApp() {
   const [hovered, setHovered] = useState(false);
   const [spotifyConnected, setSpotifyConnected] = useState(false);
   const [updateBanner, setUpdateBanner] = useState<string | null>(null);
+  const [backdropTone, setBackdropTone] = useState<BackdropTone>("light");
 
   const palette = getThemePalette(config.theme);
 
   useEffect(() => {
-    let unlisten: (() => void) | null = null;
+    let unlistenUpdate: (() => void) | null = null;
+    let unlistenBackdrop: (() => void) | null = null;
+
+    tauriApi
+      .getBackdropTone()
+      .then(setBackdropTone)
+      .catch(() => {});
+
     tauriApi
       .onUpdateStatus((msg) => setUpdateBanner(msg))
       .then((fn) => {
-        unlisten = fn;
+        unlistenUpdate = fn;
       });
+    tauriApi
+      .onBackdropTone((tone) => setBackdropTone(tone))
+      .then((fn) => {
+        unlistenBackdrop = fn;
+      });
+
     return () => {
-      if (unlisten) unlisten();
+      if (unlistenUpdate) unlistenUpdate();
+      if (unlistenBackdrop) unlistenBackdrop();
     };
   }, []);
 
@@ -154,6 +173,7 @@ export function OverlayApp() {
             activeLineIndex={activeLineIndex}
             config={config}
             palette={palette}
+            backdropTone={backdropTone}
             locked={locked}
             spotifyConnected={spotifyConnected}
             onConnectSpotify={handleConnectSpotify}

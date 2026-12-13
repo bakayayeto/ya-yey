@@ -40,6 +40,7 @@ pub fn build_system_tray(
         &[&theme_alabaster, &theme_cloud, &theme_ivory, &theme_mist],
     )?;
 
+    let toggle_adaptive = MenuItem::with_id(app, "toggle_adaptive", "Toggle Adaptive Colors", true, None::<&str>)?;
     let toggle_backing = MenuItem::with_id(app, "toggle_backing", "Toggle Soft Backing", true, None::<&str>)?;
     let toggle_romanize = MenuItem::with_id(app, "toggle_romanize", "Toggle Romanization", true, None::<&str>)?;
     let connect_spotify = MenuItem::with_id(app, "connect_spotify", "Connect Spotify...", true, None::<&str>)?;
@@ -57,6 +58,7 @@ pub fn build_system_tray(
             &toggle_vis,
             &sep1,
             &theme_submenu,
+            &toggle_adaptive,
             &toggle_backing,
             &toggle_romanize,
             &connect_spotify,
@@ -86,6 +88,19 @@ pub fn build_system_tray(
             "theme_cloud" => apply_theme(app, &cfg_clone, ThemeId::FrostedCloud),
             "theme_ivory" => apply_theme(app, &cfg_clone, ThemeId::SoftIvory),
             "theme_mist" => apply_theme(app, &cfg_clone, ThemeId::MistGray),
+            "toggle_adaptive" => {
+                let app_h = app.clone();
+                let cfg_r = Arc::clone(&cfg_clone);
+                tauri::async_runtime::spawn(async move {
+                    let updated = {
+                        let mut cfg = cfg_r.write().await;
+                        cfg.adaptive_contrast = !cfg.adaptive_contrast;
+                        let _ = cfg.save_to(&AppConfig::config_path());
+                        cfg.clone()
+                    };
+                    let _ = app_h.emit(EVENT_CONFIG_CHANGED, &updated);
+                });
+            }
             "toggle_backing" => {
                 let app_h = app.clone();
                 let cfg_r = Arc::clone(&cfg_clone);

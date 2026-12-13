@@ -4,6 +4,8 @@ export type ThemeId =
   | "softIvory"
   | "mistGray";
 
+export type BackdropTone = "light" | "dark";
+
 export interface ThemePalette {
   id: ThemeId;
   name: string;
@@ -15,6 +17,8 @@ export interface ThemePalette {
   pillBorder: string;
   textPrimary: string;
   textSecondary: string;
+  textPrimaryOnDark: string;
+  textSecondaryOnDark: string;
   textMuted: string;
   accent: string;
   accentSoft: string;
@@ -43,6 +47,8 @@ export const THEME_PALETTES: Record<ThemeId, ThemePalette> = {
     pillBorder: "rgba(43, 41, 38, 0.14)",
     textPrimary: "#2B2926",
     textSecondary: "#5A534B",
+    textPrimaryOnDark: "#F5F1EB",
+    textSecondaryOnDark: "#D6CEC2",
     textMuted: "#7E766C",
     accent: "#94643B",
     accentSoft: "rgba(148, 100, 59, 0.13)",
@@ -62,6 +68,8 @@ export const THEME_PALETTES: Record<ThemeId, ThemePalette> = {
     pillBorder: "rgba(30, 41, 59, 0.14)",
     textPrimary: "#1E293B",
     textSecondary: "#475569",
+    textPrimaryOnDark: "#EDF2F7",
+    textSecondaryOnDark: "#C5D2E0",
     textMuted: "#6B7C93",
     accent: "#3F6791",
     accentSoft: "rgba(63, 103, 145, 0.13)",
@@ -81,6 +89,8 @@ export const THEME_PALETTES: Record<ThemeId, ThemePalette> = {
     pillBorder: "rgba(51, 46, 41, 0.14)",
     textPrimary: "#332E29",
     textSecondary: "#62584E",
+    textPrimaryOnDark: "#FAF6EE",
+    textSecondaryOnDark: "#DDD4C4",
     textMuted: "#877B6F",
     accent: "#8A6638",
     accentSoft: "rgba(138, 102, 56, 0.13)",
@@ -100,6 +110,8 @@ export const THEME_PALETTES: Record<ThemeId, ThemePalette> = {
     pillBorder: "rgba(38, 42, 48, 0.14)",
     textPrimary: "#262A30",
     textSecondary: "#515964",
+    textPrimaryOnDark: "#ECEEF0",
+    textSecondaryOnDark: "#C5CBD4",
     textMuted: "#747D8A",
     accent: "#4E5D6C",
     accentSoft: "rgba(78, 93, 108, 0.14)",
@@ -119,18 +131,60 @@ export function getNextThemeId(current: ThemeId): ThemeId {
   return THEME_ORDER[(idx + 1) % THEME_ORDER.length];
 }
 
+export interface ResolvedLyricColors {
+  primaryText: string;
+  secondaryText: string;
+  activeShadow: string;
+  sideShadow: string;
+  onDarkBackdrop: boolean;
+}
+
 /**
- * Adaptive multi-layered halo shadow so charcoal/slate floating typography stays
- * effortlessly legible over both dark code editors and bright white documents.
+ * Resolve active/secondary lyric ink and halo shadows based on the live desktop
+ * luminance directly behind the overlay. When Soft Backing is enabled, text sits
+ * on the theme's light frosted strip so dark charcoal/slate ink is preserved.
+ */
+export function resolveAdaptiveLyricColors(
+  palette: ThemePalette,
+  backdropTone: BackdropTone,
+  adaptiveContrast: boolean,
+  softBacking: boolean,
+  haloStrength: number,
+): ResolvedLyricColors {
+  const onDarkBackdrop = adaptiveContrast && !softBacking && backdropTone === "dark";
+  return {
+    primaryText: onDarkBackdrop ? palette.textPrimaryOnDark : palette.textPrimary,
+    secondaryText: onDarkBackdrop ? palette.textSecondaryOnDark : palette.textSecondary,
+    activeShadow: buildAdaptiveTextShadow(palette, haloStrength, true, onDarkBackdrop),
+    sideShadow: buildAdaptiveTextShadow(palette, haloStrength, false, onDarkBackdrop),
+    onDarkBackdrop,
+  };
+}
+
+/**
+ * Adaptive multi-layered halo shadow so floating typography stays effortlessly
+ * legible over both dark code editors and bright white documents without harsh glare.
  */
 export function buildAdaptiveTextShadow(
   palette: ThemePalette,
   strength: number,
   isActive: boolean,
+  onDarkBackdrop = false,
 ): string {
   const s = Math.max(0, Math.min(1.5, strength));
   if (s < 0.02) {
     return "none";
+  }
+
+  if (onDarkBackdrop) {
+    const darkCore = Math.min(0.92, (isActive ? 0.85 : 0.72) * s);
+    const darkMid = Math.min(0.75, (isActive ? 0.62 : 0.48) * s);
+    const darkBloom = Math.min(0.45, (isActive ? 0.38 : 0.26) * s);
+    return [
+      `0 1px 2px rgba(${palette.haloDarkRgb}, ${darkCore.toFixed(2)})`,
+      `0 2px 10px rgba(${palette.haloDarkRgb}, ${darkMid.toFixed(2)})`,
+      `0 0 22px rgba(${palette.haloDarkRgb}, ${darkBloom.toFixed(2)})`,
+    ].join(", ");
   }
 
   const lightCore = Math.min(0.96, (isActive ? 0.92 : 0.78) * s);

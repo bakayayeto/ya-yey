@@ -3,7 +3,8 @@ import { getVisibleLyricSlots, type PlaybackSnapshot } from "../lib/syncMath";
 import { romanizeLine } from "../lib/transliterate";
 import type { AppConfig, LyricsPayload } from "../lib/tauriApi";
 import {
-  buildAdaptiveTextShadow,
+  resolveAdaptiveLyricColors,
+  type BackdropTone,
   type ThemePalette,
 } from "../themes/palettes";
 
@@ -13,6 +14,7 @@ interface LyricsDisplayProps {
   activeLineIndex: number;
   config: AppConfig;
   palette: ThemePalette;
+  backdropTone: BackdropTone;
   locked: boolean;
   spotifyConnected: boolean;
   onConnectSpotify: () => void;
@@ -24,6 +26,7 @@ export function LyricsDisplay({
   activeLineIndex,
   config,
   palette,
+  backdropTone,
   locked,
   spotifyConnected,
   onConnectSpotify,
@@ -35,8 +38,14 @@ export function LyricsDisplay({
         ? "items-end text-right"
         : "items-center text-center";
 
-  const activeShadow = buildAdaptiveTextShadow(palette, config.haloStrength, true);
-  const sideShadow = buildAdaptiveTextShadow(palette, config.haloStrength, false);
+  const { primaryText, secondaryText, activeShadow, sideShadow } =
+    resolveAdaptiveLyricColors(
+      palette,
+      backdropTone,
+      config.adaptiveContrast,
+      config.softBacking,
+      config.haloStrength,
+    );
 
   const containerBackingStyle = config.softBacking
     ? {
@@ -55,9 +64,9 @@ export function LyricsDisplay({
         style={containerBackingStyle}
       >
         <div
-          className="flex items-center gap-2 font-medium tracking-tight"
+          className="flex items-center gap-2 font-medium tracking-tight transition-colors duration-300"
           style={{
-            color: palette.textPrimary,
+            color: primaryText,
             fontSize: `${Math.max(15, Math.round(config.fontSize * 0.72))}px`,
             textShadow: activeShadow,
           }}
@@ -83,9 +92,9 @@ export function LyricsDisplay({
               </button>
             )}
             <p
-              className="font-medium"
+              className="font-medium transition-colors duration-300"
               style={{
-                color: palette.textSecondary,
+                color: secondaryText,
                 fontSize: `${Math.max(11, Math.round(config.fontSize * 0.44))}px`,
                 textShadow: sideShadow,
               }}
@@ -106,9 +115,9 @@ export function LyricsDisplay({
         style={containerBackingStyle}
       >
         <p
-          className="lyric-line-enter font-semibold tracking-tight"
+          className="lyric-line-enter font-semibold tracking-tight transition-colors duration-300"
           style={{
-            color: palette.textPrimary,
+            color: primaryText,
             fontSize: `${Math.round(config.fontSize * 0.92)}px`,
             textShadow: activeShadow,
           }}
@@ -116,9 +125,9 @@ export function LyricsDisplay({
           ♪ Instrumental ♪
         </p>
         <p
-          className="mt-1 font-medium"
+          className="mt-1 font-medium transition-colors duration-300"
           style={{
-            color: palette.textSecondary,
+            color: secondaryText,
             fontSize: `${Math.max(12, Math.round(config.fontSize * 0.52))}px`,
             textShadow: sideShadow,
           }}
@@ -164,9 +173,9 @@ export function LyricsDisplay({
               style={{ opacity: lineOpacity }}
             >
               <p
-                className={`${isActive ? "font-bold tracking-tight" : "font-medium"} leading-snug break-words`}
+                className={`${isActive ? "font-bold tracking-tight" : "font-medium"} leading-snug break-words transition-colors duration-300`}
                 style={{
-                  color: isActive ? palette.textPrimary : palette.textSecondary,
+                  color: isActive ? primaryText : secondaryText,
                   fontSize: `${Math.round(config.fontSize * scaleFactor)}px`,
                   textShadow: isActive ? activeShadow : sideShadow,
                 }}
@@ -175,9 +184,9 @@ export function LyricsDisplay({
               </p>
               {romanized && (
                 <p
-                  className="mt-0.5 font-medium tracking-wide leading-snug"
+                  className="mt-0.5 font-medium tracking-wide leading-snug transition-colors duration-300"
                   style={{
-                    color: palette.textSecondary,
+                    color: secondaryText,
                     fontSize: `${Math.max(12, Math.round(config.fontSize * 0.52))}px`,
                     textShadow: sideShadow,
                   }}
@@ -209,9 +218,9 @@ export function LyricsDisplay({
         {preview.map((line, i) => (
           <p
             key={i}
-            className="font-medium leading-snug"
+            className="font-medium leading-snug transition-colors duration-300"
             style={{
-              color: i === 0 ? palette.textPrimary : palette.textSecondary,
+              color: i === 0 ? primaryText : secondaryText,
               fontSize: `${Math.round(config.fontSize * (i === 0 ? 0.84 : 0.68))}px`,
               textShadow: i === 0 ? activeShadow : sideShadow,
             }}
@@ -237,9 +246,9 @@ export function LyricsDisplay({
       style={containerBackingStyle}
     >
       <p
-        className="font-semibold tracking-tight"
+        className="font-semibold tracking-tight transition-colors duration-300"
         style={{
-          color: palette.textPrimary,
+          color: primaryText,
           fontSize: `${Math.max(16, Math.round(config.fontSize * 0.78))}px`,
           textShadow: activeShadow,
         }}
@@ -247,9 +256,9 @@ export function LyricsDisplay({
         {snapshot.track.title}
       </p>
       <p
-        className="mt-0.5 font-medium"
+        className="mt-0.5 font-medium transition-colors duration-300"
         style={{
-          color: palette.textSecondary,
+          color: secondaryText,
           fontSize: `${Math.max(12, Math.round(config.fontSize * 0.5))}px`,
           textShadow: sideShadow,
         }}

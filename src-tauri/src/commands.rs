@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use tokio::sync::RwLock;
 
+use crate::backdrop::BackdropTone;
 use crate::config::AppConfig;
 use crate::lyrics::{LyricsPayload, LyricsService};
 use crate::playback::spotify_api::{
@@ -23,6 +24,7 @@ pub struct AppState {
     pub lyrics_service: Arc<LyricsService>,
     pub coordinator: Arc<PlaybackCoordinator>,
     pub window_state: Arc<OverlayWindowState>,
+    pub backdrop_tone: Arc<RwLock<BackdropTone>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -228,6 +230,11 @@ pub async fn disconnect_spotify(state: State<'_, AppState>) -> Result<SpotifySta
         redirect_uri: SPOTIFY_REDIRECT_URI,
         has_client_id,
     })
+}
+
+#[tauri::command]
+pub async fn get_backdrop_tone(state: State<'_, AppState>) -> Result<BackdropTone, String> {
+    Ok(*state.backdrop_tone.read().await)
 }
 
 #[tauri::command]

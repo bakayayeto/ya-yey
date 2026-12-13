@@ -43,6 +43,8 @@ windows = { version = "0.58", features = [
     "Media_Control",
     "Foundation",
     "Foundation_Collections",
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
 ] }
 
 [dev-dependencies]

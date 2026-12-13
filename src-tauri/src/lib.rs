@@ -1,3 +1,4 @@
+pub mod backdrop;
 pub mod commands;
 pub mod config;
 pub mod lyrics;
@@ -14,6 +15,7 @@ use tokio::sync::RwLock;
 
 pub const EVENT_UPDATE_STATUS: &str = "yayey://update-status";
 
+use crate::backdrop::{start_backdrop_monitor, BackdropTone};
 use crate::commands::{register_click_through_shortcut, AppState};
 use crate::config::AppConfig;
 use crate::lyrics::cache::LyricsCache;
@@ -44,12 +46,14 @@ pub fn run() {
     let lyrics_service = Arc::new(LyricsService::new(cache, lrclib_client));
     let coordinator = Arc::new(PlaybackCoordinator::new());
     let window_state = Arc::new(OverlayWindowState::new());
+    let backdrop_tone = Arc::new(RwLock::new(BackdropTone::Light));
 
     let app_state = AppState {
         config: Arc::clone(&config_state),
         lyrics_service: Arc::clone(&lyrics_service),
         coordinator: Arc::clone(&coordinator),
         window_state: Arc::clone(&window_state),
+        backdrop_tone: Arc::clone(&backdrop_tone),
     };
 
     tauri::Builder::default()
@@ -77,6 +81,7 @@ pub fn run() {
             commands::connect_spotify,
             commands::disconnect_spotify,
             commands::open_spotify_dashboard,
+            commands::get_backdrop_tone,
             commands::get_cache_stats,
             commands::clear_lyrics_cache,
         ])
@@ -116,6 +121,14 @@ pub fn run() {
                 Arc::clone(&lyrics_service),
                 Arc::clone(&config_state),
                 handle.clone(),
+            );
+
+            // Real-time background luminance monitor so lyrics adapt to light/dark windows
+            start_backdrop_monitor(
+                handle.clone(),
+                Arc::clone(&config_state),
+                Arc::clone(&window_state),
+                Arc::clone(&backdrop_tone),
             );
 
             // Discord-style silent startup auto-updater (runs in release builds when enabled)

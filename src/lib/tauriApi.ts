@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { LyricLine, PlaybackSnapshot } from "./syncMath";
-import type { ThemeId } from "../themes/palettes";
+import type { BackdropTone, ThemeId } from "../themes/palettes";
 
 export type TextAlign = "left" | "center" | "right";
 export type PlaybackPreference = "auto" | "smtcOnly" | "spotifyApiOnly";
@@ -22,6 +22,7 @@ export interface AppConfig {
   visibleLines: 1 | 3 | 5;
   textAlign: TextAlign;
   softBacking: boolean;
+  adaptiveContrast: boolean;
   showRomanization: boolean;
   autoHideOnPause: boolean;
   autoHideDelaySecs: number;
@@ -67,6 +68,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   visibleLines: 3,
   textAlign: "center",
   softBacking: false,
+  adaptiveContrast: true,
   showRomanization: false,
   autoHideOnPause: true,
   autoHideDelaySecs: 5,
@@ -99,6 +101,7 @@ export const tauriApi = {
   disconnectSpotify: () =>
     invoke<SpotifyStatusResponse>("disconnect_spotify"),
   openSpotifyDashboard: () => invoke<void>("open_spotify_dashboard"),
+  getBackdropTone: () => invoke<BackdropTone>("get_backdrop_tone"),
   getCacheStats: () => invoke<CacheStatsResponse>("get_cache_stats"),
   clearLyricsCache: () => invoke<number>("clear_lyrics_cache"),
 
@@ -116,4 +119,6 @@ export const tauriApi = {
     listen<boolean>("yayey://focus-spotify", () => cb()),
   onUpdateStatus: (cb: (status: string | null) => void): Promise<UnlistenFn> =>
     listen<string | null>("yayey://update-status", (e) => cb(e.payload)),
+  onBackdropTone: (cb: (tone: BackdropTone) => void): Promise<UnlistenFn> =>
+    listen<BackdropTone>("yayey://backdrop-tone", (e) => cb(e.payload)),
 };

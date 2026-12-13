@@ -401,6 +401,15 @@ export function SettingsPanel() {
           </div>
 
           <ToggleRow
+            label="Adaptive Text Colors"
+            description="Automatically switch between soft light ink and deep charcoal ink based on the window behind the overlay"
+            checked={config.adaptiveContrast}
+            onChange={(v) => patchConfig({ adaptiveContrast: v })}
+            accent={palette.accent}
+            muted={palette.textSecondary}
+          />
+
+          <ToggleRow
             label="Soft Frosted Backing"
             description="Subtle tinted strip behind lyrics for dense code editors"
             checked={config.softBacking}
