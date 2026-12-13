@@ -12,11 +12,13 @@ use crate::lyrics::{LyricsPayload, LyricsService};
 use crate::playback::spotify_api::{
     open_spotify_developer_dashboard, resolve_spotify_client_id, SPOTIFY_REDIRECT_URI,
 };
+use crate::playback::spotify_launch::{is_spotify_process_running, launch_spotify_app};
 use crate::playback::types::PlaybackSnapshot;
 use crate::playback::{PlaybackCoordinator, EVENT_LYRICS_UPDATE};
 use crate::window::{
-    open_settings_window, save_current_overlay_bounds, set_overlay_locked, set_overlay_visible,
-    toggle_overlay_locked, OverlayWindowState, EVENT_CONFIG_CHANGED,
+    enter_overlay_from_landing, open_landing_window, open_settings_window,
+    save_current_overlay_bounds, set_overlay_locked, set_overlay_visible, toggle_overlay_locked,
+    OverlayWindowState, EVENT_CONFIG_CHANGED,
 };
 
 pub struct AppState {
@@ -146,6 +148,41 @@ pub async fn hide_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<
 #[tauri::command]
 pub async fn open_settings(app: AppHandle) -> Result<(), String> {
     open_settings_window(&app)
+}
+
+#[tauri::command]
+pub async fn is_spotify_open(state: State<'_, AppState>) -> Result<bool, String> {
+    let process_running = tokio::task::spawn_blocking(is_spotify_process_running)
+        .await
+        .unwrap_or(false);
+    if process_running {
+        return Ok(true);
+    }
+    let snap = state.coordinator.latest_snapshot.read().await;
+    Ok(snap.track.is_some())
+}
+
+#[tauri::command]
+pub async fn open_spotify_app() -> Result<(), String> {
+    tokio::task::spawn_blocking(launch_spotify_app)
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn enter_overlay_mode(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    enter_overlay_from_landing(&app, &state.window_state)
+}
+
+#[tauri::command]
+pub async fn open_landing_room(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    open_landing_window(&app, &state.window_state)
 }
 
 #[tauri::command]

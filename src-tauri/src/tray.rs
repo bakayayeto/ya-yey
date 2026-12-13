@@ -8,8 +8,8 @@ use tokio::sync::RwLock;
 
 use crate::config::{AppConfig, ThemeId};
 use crate::window::{
-    open_settings_window, toggle_overlay_locked, toggle_overlay_visible, OverlayWindowState,
-    EVENT_CONFIG_CHANGED,
+    open_landing_window, open_settings_window, toggle_overlay_locked, toggle_overlay_visible,
+    OverlayWindowState, EVENT_CONFIG_CHANGED,
 };
 
 pub const EVENT_CHECK_UPDATES: &str = "yayey://check-updates";
@@ -28,6 +28,7 @@ pub fn build_system_tray(
         None::<&str>,
     )?;
     let toggle_vis = MenuItem::with_id(app, "toggle_visibility", "Show / Hide Overlay", true, None::<&str>)?;
+    let open_room = MenuItem::with_id(app, "open_landing", "Open Cozy Room", true, None::<&str>)?;
 
     let theme_alabaster = MenuItem::with_id(app, "theme_alabaster", "Warm Alabaster", true, None::<&str>)?;
     let theme_cloud = MenuItem::with_id(app, "theme_cloud", "Frosted Cloud", true, None::<&str>)?;
@@ -56,6 +57,7 @@ pub fn build_system_tray(
         &[
             &toggle_lock,
             &toggle_vis,
+            &open_room,
             &sep1,
             &theme_submenu,
             &toggle_adaptive,
@@ -83,6 +85,9 @@ pub fn build_system_tray(
             }
             "toggle_visibility" => {
                 let _ = toggle_overlay_visible(app, &win_clone);
+            }
+            "open_landing" => {
+                let _ = open_landing_window(app, &win_clone);
             }
             "theme_alabaster" => apply_theme(app, &cfg_clone, ThemeId::WarmAlabaster),
             "theme_cloud" => apply_theme(app, &cfg_clone, ThemeId::FrostedCloud),

@@ -28,6 +28,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         main: resolve(__dirname, "index.html"),
+        landing: resolve(__dirname, "landing.html"),
         settings: resolve(__dirname, "settings.html"),
       },
     },

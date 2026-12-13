@@ -95,6 +95,10 @@ export const tauriApi = {
     invoke<boolean>("set_lock_state", { locked }),
   hideOverlay: () => invoke<void>("hide_overlay"),
   openSettings: () => invoke<void>("open_settings"),
+  isSpotifyOpen: () => invoke<boolean>("is_spotify_open"),
+  openSpotifyApp: () => invoke<void>("open_spotify_app"),
+  enterOverlayMode: () => invoke<void>("enter_overlay_mode"),
+  openLandingRoom: () => invoke<void>("open_landing_room"),
   saveOverlayBounds: () => invoke<void>("save_overlay_bounds"),
   getSpotifyStatus: () => invoke<SpotifyStatusResponse>("get_spotify_status"),
   connectSpotify: (clientId: string) =>

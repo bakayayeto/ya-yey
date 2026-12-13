@@ -1,5 +1,6 @@
 pub mod smtc;
 pub mod spotify_api;
+pub mod spotify_launch;
 pub mod types;
 
 use std::sync::Arc;

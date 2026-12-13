@@ -23,7 +23,9 @@ use crate::lyrics::lrclib::LrclibClient;
 use crate::lyrics::LyricsService;
 use crate::playback::PlaybackCoordinator;
 use crate::tray::build_system_tray;
-use crate::window::{restore_overlay_bounds, OverlayWindowState, OVERLAY_LABEL, SETTINGS_LABEL};
+use crate::window::{
+    restore_overlay_bounds, OverlayWindowState, LANDING_LABEL, OVERLAY_LABEL, SETTINGS_LABEL,
+};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -58,13 +60,21 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(state) = app.try_state::<AppState>() {
-                let _ = crate::window::set_overlay_visible(app, &state.window_state, true);
-            }
-            if let Some(win) = app.get_webview_window(OVERLAY_LABEL) {
-                let _ = win.show();
-                let _ = win.unminimize();
-                let _ = win.set_always_on_top(true);
+            let overlay_active = app
+                .try_state::<AppState>()
+                .map(|s| s.window_state.visible.load(std::sync::atomic::Ordering::SeqCst))
+                .unwrap_or(false);
+
+            if overlay_active {
+                if let Some(win) = app.get_webview_window(OVERLAY_LABEL) {
+                    let _ = win.show();
+                    let _ = win.unminimize();
+                    let _ = win.set_always_on_top(true);
+                }
+            } else if let Some(landing) = app.get_webview_window(LANDING_LABEL) {
+                let _ = landing.show();
+                let _ = landing.unminimize();
+                let _ = landing.set_focus();
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -86,6 +96,10 @@ pub fn run() {
             commands::set_lock_state,
             commands::hide_overlay,
             commands::open_settings,
+            commands::is_spotify_open,
+            commands::open_spotify_app,
+            commands::enter_overlay_mode,
+            commands::open_landing_room,
             commands::save_overlay_bounds,
             commands::get_spotify_status,
             commands::connect_spotify,
@@ -102,6 +116,23 @@ pub fn run() {
             if let Some(overlay) = app.get_webview_window(OVERLAY_LABEL) {
                 restore_overlay_bounds(&overlay, initial_config.overlay_bounds.as_ref());
                 let _ = overlay.set_always_on_top(true);
+            }
+
+            // Closing the landing room quits cleanly if overlay isn't active; otherwise just hides it
+            if let Some(landing_win) = app.get_webview_window(LANDING_LABEL) {
+                let win_clone = landing_win.clone();
+                let app_close = handle.clone();
+                let ws_close = Arc::clone(&window_state);
+                landing_win.on_window_event(move |event| {
+                    if let WindowEvent::CloseRequested { api, .. } = event {
+                        api.prevent_close();
+                        if ws_close.visible.load(std::sync::atomic::Ordering::SeqCst) {
+                            let _ = win_clone.hide();
+                        } else {
+                            app_close.exit(0);
+                        }
+                    }
+                });
             }
 
             // Hide settings window on close instead of destroying it

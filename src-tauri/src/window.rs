@@ -6,6 +6,7 @@ use tokio::sync::RwLock;
 
 use crate::config::{AppConfig, WindowBounds};
 
+pub const LANDING_LABEL: &str = "landing";
 pub const OVERLAY_LABEL: &str = "overlay";
 pub const SETTINGS_LABEL: &str = "settings";
 pub const EVENT_LOCK_CHANGED: &str = "yayey://lock-changed";
@@ -20,7 +21,7 @@ impl OverlayWindowState {
     pub fn new() -> Self {
         Self {
             locked: AtomicBool::new(false),
-            visible: AtomicBool::new(true),
+            visible: AtomicBool::new(false),
         }
     }
 }
@@ -67,6 +68,33 @@ pub fn open_settings_window(app: &AppHandle) -> Result<(), String> {
         win.show().map_err(|e| e.to_string())?;
         let _ = win.unminimize();
         let _ = win.set_focus();
+    }
+    Ok(())
+}
+
+/// Close/hide the cozy landing room and transition cleanly into the transparent lyrics overlay.
+pub fn enter_overlay_from_landing(
+    app: &AppHandle,
+    state: &OverlayWindowState,
+) -> Result<(), String> {
+    if let Some(landing) = app.get_webview_window(LANDING_LABEL) {
+        let _ = landing.set_fullscreen(false);
+        let _ = landing.hide();
+    }
+    set_overlay_visible(app, state, true)?;
+    Ok(())
+}
+
+/// Re-open the cozy landing room window and temporarily hide the transparent overlay.
+pub fn open_landing_window(
+    app: &AppHandle,
+    state: &OverlayWindowState,
+) -> Result<(), String> {
+    let _ = set_overlay_visible(app, state, false);
+    if let Some(landing) = app.get_webview_window(LANDING_LABEL) {
+        landing.show().map_err(|e| e.to_string())?;
+        let _ = landing.unminimize();
+        let _ = landing.set_focus();
     }
     Ok(())
 }
