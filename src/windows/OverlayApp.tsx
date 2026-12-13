@@ -1,0 +1,128 @@
+import { useCallback, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { FloatingControlPill } from "../components/FloatingControlPill";
+import { LyricsDisplay } from "../components/LyricsDisplay";
+import { ModeToast } from "../components/ModeToast";
+import { ResizeHandles } from "../components/ResizeHandles";
+import { useClickThrough } from "../hooks/useClickThrough";
+import { useOverlaySettings } from "../hooks/useOverlaySettings";
+import { usePlaybackSync } from "../hooks/usePlaybackSync";
+import { tauriApi } from "../lib/tauriApi";
+import { getNextThemeId, getThemePalette } from "../themes/palettes";
+
+export function OverlayApp() {
+  const { config, patchConfig } = useOverlaySettings();
+  const { locked, toastMessage, toggleLock } = useClickThrough();
+  const { snapshot, lyrics, activeLineIndex, autoHidden } = usePlaybackSync(
+    config.autoHideOnPause,
+    config.autoHideDelaySecs,
+    locked,
+  );
+  const [hovered, setHovered] = useState(false);
+
+  const palette = getThemePalette(config.theme);
+
+  const handleStartDrag = useCallback(async () => {
+    if (locked) return;
+    try {
+      await getCurrentWindow().startDragging();
+      window.setTimeout(() => {
+        tauriApi.saveOverlayBounds().catch(() => {});
+      }, 250);
+    } catch {
+      // Safe no-op in non-Tauri browser preview
+    }
+  }, [locked]);
+
+  const handleCycleTheme = useCallback(() => {
+    const next = getNextThemeId(config.theme);
+    patchConfig({ theme: next });
+  }, [config.theme, patchConfig]);
+
+  const handleNudgeOffset = useCallback((deltaMs: number) => {
+    tauriApi.nudgeTrackOffset(deltaMs).catch(() => {});
+  }, []);
+
+  const handleRefreshLyrics = useCallback(() => {
+    tauriApi.refreshCurrentLyrics().catch(() => {});
+  }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    tauriApi.openSettings().catch(() => {});
+  }, []);
+
+  const handleHide = useCallback(() => {
+    tauriApi.hideOverlay().catch(() => {});
+  }, []);
+
+  const showUnlockedChrome = !locked && hovered;
+
+  return (
+    <main
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative w-full h-full flex flex-col items-center justify-center px-3 py-2 transition-opacity duration-500"
+      style={{
+        opacity: autoHidden ? 0 : config.opacity,
+        backgroundColor: "transparent",
+      }}
+    >
+      <ResizeHandles enabled={!locked} />
+
+      {/* Subtle guide outline ONLY when unlocked & hovered */}
+      <div
+        onMouseDown={(e) => {
+          if (e.target === e.currentTarget && !locked) {
+            handleStartDrag();
+          }
+        }}
+        className={`relative w-full h-full flex flex-col items-center justify-center rounded-2xl transition-all duration-200 ${
+          showUnlockedChrome ? "cursor-grab active:cursor-grabbing" : ""
+        }`}
+        style={{
+          border: showUnlockedChrome
+            ? `1px dashed ${palette.pillBorder}`
+            : "1px solid transparent",
+        }}
+      >
+        {/* Hover-only compact floating control pill when unlocked */}
+        <div className="absolute top-1.5 left-1/2 -translate-x-1/2 z-30">
+          <FloatingControlPill
+            visible={showUnlockedChrome}
+            palette={palette}
+            userOffsetMs={lyrics?.userOffsetMs ?? 0}
+            hasTrack={Boolean(snapshot.track)}
+            onLock={toggleLock}
+            onNudgeOffset={handleNudgeOffset}
+            onCycleTheme={handleCycleTheme}
+            onRefreshLyrics={handleRefreshLyrics}
+            onOpenSettings={handleOpenSettings}
+            onHide={handleHide}
+            onStartDrag={handleStartDrag}
+          />
+        </div>
+
+        {/* Pure frameless floating lyrics */}
+        <div
+          onMouseDown={(e) => {
+            if (!locked && e.button === 0) {
+              handleStartDrag();
+            }
+          }}
+          className="w-full flex items-center justify-center pt-5 pb-1"
+        >
+          <LyricsDisplay
+            snapshot={snapshot}
+            lyrics={lyrics}
+            activeLineIndex={activeLineIndex}
+            config={config}
+            palette={palette}
+            locked={locked}
+          />
+        </div>
+      </div>
+
+      <ModeToast message={toastMessage} palette={palette} />
+    </main>
+  );
+}
