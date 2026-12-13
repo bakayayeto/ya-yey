@@ -8,9 +8,11 @@ pub mod window;
 
 use std::sync::Arc;
 
-use tauri::{Manager, WindowEvent};
+use tauri::{AppHandle, Manager, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::RwLock;
+
+pub const EVENT_UPDATE_STATUS: &str = "yayey://update-status";
 
 use crate::commands::{register_click_through_shortcut, AppState};
 use crate::config::AppConfig;
@@ -113,11 +115,86 @@ pub fn run() {
                 Arc::clone(&coordinator),
                 Arc::clone(&lyrics_service),
                 Arc::clone(&config_state),
-                handle,
+                handle.clone(),
             );
+
+            // Discord-style silent startup auto-updater (runs in release builds when enabled)
+            if initial_config.auto_update_on_startup {
+                spawn_startup_auto_updater(handle);
+            }
 
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Ya Yey");
+}
+
+#[cfg(not(debug_assertions))]
+fn spawn_startup_auto_updater(app: AppHandle) {
+    use std::time::Duration;
+    use tauri::Emitter;
+    use tauri_plugin_updater::UpdaterExt;
+
+    tauri::async_runtime::spawn(async move {
+        // Brief delay so the overlay renders immediately with zero startup lag
+        tokio::time::sleep(Duration::from_secs(3)).await;
+
+        let Ok(updater) = app.updater() else {
+            return;
+        };
+
+        let Ok(Some(update)) = updater.check().await else {
+            return;
+        };
+
+        let version = update.version.clone();
+        tracing::info!("Found signed Ya Yey update v{version}; downloading...");
+        let _ = app.emit(
+            EVENT_UPDATE_STATUS,
+            format!("Updating Ya Yey to v{version}…"),
+        );
+
+        let app_progress = app.clone();
+        let version_progress = version.clone();
+        let mut downloaded: usize = 0;
+
+        let app_finish = app.clone();
+        let version_finish = version.clone();
+
+        match update
+            .download_and_install(
+                move |chunk_len, content_len| {
+                    downloaded = downloaded.saturating_add(chunk_len);
+                    if let Some(total) = content_len.filter(|&t| t > 0) {
+                        let pct = ((downloaded as f64 / total as f64) * 100.0).min(100.0) as u8;
+                        let _ = app_progress.emit(
+                            EVENT_UPDATE_STATUS,
+                            format!("Updating Ya Yey to v{version_progress} ({pct}%)…"),
+                        );
+                    }
+                },
+                move || {
+                    let _ = app_finish.emit(
+                        EVENT_UPDATE_STATUS,
+                        format!("Installing Ya Yey v{version_finish} — restarting…"),
+                    );
+                },
+            )
+            .await
+        {
+            Ok(()) => {
+                tracing::info!("Installed Ya Yey v{version}; restarting into new version.");
+                app.restart();
+            }
+            Err(err) => {
+                tracing::warn!("Background auto-update skipped: {err}");
+                let _ = app.emit(EVENT_UPDATE_STATUS, Option::<String>::None);
+            }
+        }
+    });
+}
+
+#[cfg(debug_assertions)]
+fn spawn_startup_auto_updater(_app: AppHandle) {
+    // Skipped in debug/dev builds so `tauri dev` does not self-overwrite while developing.
 }

@@ -20,8 +20,21 @@ export function OverlayApp() {
   );
   const [hovered, setHovered] = useState(false);
   const [spotifyConnected, setSpotifyConnected] = useState(false);
+  const [updateBanner, setUpdateBanner] = useState<string | null>(null);
 
   const palette = getThemePalette(config.theme);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    tauriApi
+      .onUpdateStatus((msg) => setUpdateBanner(msg))
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   useEffect(() => {
     tauriApi
@@ -148,7 +161,7 @@ export function OverlayApp() {
         </div>
       </div>
 
-      <ModeToast message={toastMessage} palette={palette} />
+      <ModeToast message={updateBanner ?? toastMessage} palette={palette} />
     </main>
   );
 }

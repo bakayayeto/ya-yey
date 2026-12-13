@@ -461,6 +461,15 @@ export function SettingsPanel() {
             muted={palette.textSecondary}
           />
 
+          <ToggleRow
+            label="Auto-Update on Startup"
+            description="Automatically download & install signed GitHub Releases when Ya Yey opens"
+            checked={config.autoUpdateOnStartup}
+            onChange={(v) => patchConfig({ autoUpdateOnStartup: v })}
+            accent={palette.accent}
+            muted={palette.textSecondary}
+          />
+
           <div className="pt-1">
             <label className="text-xs font-medium block mb-1.5">
               Click-Through Global Shortcut

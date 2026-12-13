@@ -25,6 +25,7 @@ export interface AppConfig {
   showRomanization: boolean;
   autoHideOnPause: boolean;
   autoHideDelaySecs: number;
+  autoUpdateOnStartup: boolean;
   clickThroughShortcut: string;
   playbackSource: PlaybackPreference;
   spotifyClientId: string;
@@ -69,6 +70,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   showRomanization: false,
   autoHideOnPause: true,
   autoHideDelaySecs: 5,
+  autoUpdateOnStartup: true,
   clickThroughShortcut: "CommandOrControl+Shift+L",
   playbackSource: "auto",
   spotifyClientId: "",
@@ -112,4 +114,6 @@ export const tauriApi = {
     listen<boolean>("yayey://check-updates", () => cb()),
   onFocusSpotify: (cb: () => void): Promise<UnlistenFn> =>
     listen<boolean>("yayey://focus-spotify", () => cb()),
+  onUpdateStatus: (cb: (status: string | null) => void): Promise<UnlistenFn> =>
+    listen<string | null>("yayey://update-status", (e) => cb(e.payload)),
 };
