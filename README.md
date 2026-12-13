@@ -94,9 +94,10 @@ Before publishing your first signed release:
 2. **Put the generated public key in `src-tauri/tauri.conf.json`:**
    Replace `plugins.updater.pubkey` with the contents of `ya-yey.key.pub`.
 
-3. **Add GitHub Repository Secrets** in `bakayayeto/ya-yey` (**Settings -> Secrets and variables -> Actions**):
-   - `TAURI_SIGNING_PRIVATE_KEY`: full contents of `ya-yey.key`
-   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password you chose when generating the key
+3. **Add GitHub Repository Secrets & Variables** in `bakayayeto/ya-yey` (**Settings -> Secrets and variables -> Actions**):
+   - **Secret** `TAURI_SIGNING_PRIVATE_KEY`: full contents of `ya-yey.key`
+   - **Secret** `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: the password you chose when generating the key
+   - **Variable** *(optional, for 1-click friend login)* `YAYEY_SPOTIFY_CLIENT_ID`: your public Spotify PKCE Client ID (no secret needed). When set, built releases hide the Client ID box so friends simply click **Connect Spotify** and sign in! *(Note: while your Spotify app is in Development Mode, add each friend's Spotify email under **User Management** in your Spotify Developer Dashboard—up to 25 users. Friends using Spotify Desktop on Windows don't even need to sign in at all thanks to Windows SMTC!)*
 
 4. **Ship a release by pushing a version tag:**
    ```powershell

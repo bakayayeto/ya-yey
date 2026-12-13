@@ -33,6 +33,7 @@ pub struct SpotifyStatusResponse {
     pub connected: bool,
     pub redirect_uri: &'static str,
     pub has_client_id: bool,
+    pub has_default_client_id: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -158,11 +159,15 @@ pub async fn save_overlay_bounds(
 #[tauri::command]
 pub async fn get_spotify_status(state: State<'_, AppState>) -> Result<SpotifyStatusResponse, String> {
     let configured = state.config.read().await.spotify_client_id.clone();
+    let has_default = !crate::playback::spotify_api::default_spotify_client_id()
+        .trim()
+        .is_empty();
     let has_client_id = !resolve_spotify_client_id(&configured).is_empty();
     Ok(SpotifyStatusResponse {
         connected: state.coordinator.spotify_client.is_connected(),
         redirect_uri: SPOTIFY_REDIRECT_URI,
         has_client_id,
+        has_default_client_id: has_default,
     })
 }
 
@@ -199,10 +204,14 @@ pub async fn connect_spotify(
         .await
         .map_err(|e| e.to_string())?;
 
+    let has_default = !crate::playback::spotify_api::default_spotify_client_id()
+        .trim()
+        .is_empty();
     Ok(SpotifyStatusResponse {
         connected: true,
         redirect_uri: SPOTIFY_REDIRECT_URI,
         has_client_id: true,
+        has_default_client_id: has_default,
     })
 }
 
@@ -224,11 +233,15 @@ pub async fn disconnect_spotify(state: State<'_, AppState>) -> Result<SpotifySta
         .disconnect()
         .map_err(|e| e.to_string())?;
     let configured = state.config.read().await.spotify_client_id.clone();
+    let has_default = !crate::playback::spotify_api::default_spotify_client_id()
+        .trim()
+        .is_empty();
     let has_client_id = !resolve_spotify_client_id(&configured).is_empty();
     Ok(SpotifyStatusResponse {
         connected: false,
         redirect_uri: SPOTIFY_REDIRECT_URI,
         has_client_id,
+        has_default_client_id: has_default,
     })
 }
 

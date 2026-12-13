@@ -54,6 +54,7 @@ export interface SpotifyStatusResponse {
   connected: boolean;
   redirectUri: string;
   hasClientId: boolean;
+  hasDefaultClientId: boolean;
 }
 
 export interface CacheStatsResponse {

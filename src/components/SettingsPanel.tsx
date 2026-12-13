@@ -43,8 +43,10 @@ export function SettingsPanel() {
     connected: false,
     redirectUri: "http://127.0.0.1:43821/callback",
     hasClientId: false,
+    hasDefaultClientId: false,
   });
   const [clientIdInput, setClientIdInput] = useState("");
+  const [showAdvancedSpotify, setShowAdvancedSpotify] = useState(false);
   const [spotifyBusy, setSpotifyBusy] = useState(false);
   const [spotifyNotice, setSpotifyNotice] = useState<string | null>(null);
   const [copiedUri, setCopiedUri] = useState(false);
@@ -578,57 +580,15 @@ export function SettingsPanel() {
             ))}
           </div>
 
-          <div className="space-y-2 pt-1">
-            <label className="text-xs font-medium block">
-              Spotify Client ID (No Secret Needed)
-            </label>
-            <input
-              type="text"
-              value={clientIdInput}
-              onChange={(e) => setClientIdInput(e.target.value)}
-              placeholder="Paste your 32-character Spotify Developer Client ID"
-              className="w-full px-3 py-1.5 rounded-lg text-xs font-mono outline-none"
-              style={{
-                backgroundColor: palette.surface,
-                border: `1px solid ${palette.pillBorder}`,
-                color: palette.textPrimary,
-              }}
-            />
-
-            <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span style={{ color: palette.textSecondary }}>
-                Redirect URI:{" "}
-                <code className="font-mono">{spotifyStatus.redirectUri}</code>
-              </span>
-              <button
-                type="button"
-                onClick={handleCopyRedirectUri}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md cursor-pointer"
-                style={{
-                  backgroundColor: palette.surface,
-                  border: `1px solid ${palette.pillBorder}`,
-                }}
-              >
-                {copiedUri ? (
-                  <>
-                    <Check className="w-3 h-3" /> Copied
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-3 h-3" /> Copy
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap gap-2 pt-1">
+          <div className="space-y-2.5 pt-1">
+            <div className="flex flex-wrap gap-2">
               {!spotifyStatus.connected ? (
                 <>
                   <button
                     type="button"
                     disabled={spotifyBusy}
                     onClick={handleConnectSpotify}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-50"
                     style={{
                       backgroundColor: palette.accent,
                       color: palette.surface,
@@ -639,19 +599,21 @@ export function SettingsPanel() {
                       ? "Waiting for Browser…"
                       : "Connect Spotify (Browser / Google)"}
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleOpenSpotifyDashboard}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer"
-                    style={{
-                      backgroundColor: palette.surface,
-                      border: `1px solid ${palette.pillBorder}`,
-                      color: palette.textPrimary,
-                    }}
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    Open Spotify Dashboard
-                  </button>
+                  {!spotifyStatus.hasDefaultClientId && (
+                    <button
+                      type="button"
+                      onClick={handleOpenSpotifyDashboard}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                      style={{
+                        backgroundColor: palette.surface,
+                        border: `1px solid ${palette.pillBorder}`,
+                        color: palette.textPrimary,
+                      }}
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open Spotify Dashboard
+                    </button>
+                  )}
                 </>
               ) : (
                 <button
@@ -670,6 +632,65 @@ export function SettingsPanel() {
                 </button>
               )}
             </div>
+
+            {spotifyStatus.hasDefaultClientId && (
+              <button
+                type="button"
+                onClick={() => setShowAdvancedSpotify((prev) => !prev)}
+                className="text-[11px] underline underline-offset-2 cursor-pointer"
+                style={{ color: palette.textSecondary }}
+              >
+                {showAdvancedSpotify
+                  ? "Hide custom Client ID settings"
+                  : "Advanced: Use your own Spotify Client ID"}
+              </button>
+            )}
+
+            {(!spotifyStatus.hasDefaultClientId || showAdvancedSpotify) && (
+              <div className="space-y-2 pt-1">
+                <label className="text-xs font-medium block">
+                  Spotify Client ID (No Secret Needed)
+                </label>
+                <input
+                  type="text"
+                  value={clientIdInput}
+                  onChange={(e) => setClientIdInput(e.target.value)}
+                  placeholder="Paste your 32-character Spotify Developer Client ID"
+                  className="w-full px-3 py-1.5 rounded-lg text-xs font-mono outline-none"
+                  style={{
+                    backgroundColor: palette.surface,
+                    border: `1px solid ${palette.pillBorder}`,
+                    color: palette.textPrimary,
+                  }}
+                />
+
+                <div className="flex items-center justify-between gap-2 text-[11px]">
+                  <span style={{ color: palette.textSecondary }}>
+                    Redirect URI:{" "}
+                    <code className="font-mono">{spotifyStatus.redirectUri}</code>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleCopyRedirectUri}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md cursor-pointer"
+                    style={{
+                      backgroundColor: palette.surface,
+                      border: `1px solid ${palette.pillBorder}`,
+                    }}
+                  >
+                    {copiedUri ? (
+                      <>
+                        <Check className="w-3 h-3" /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" /> Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {spotifyNotice && (
               <p className="text-[11px]" style={{ color: palette.textSecondary }}>
