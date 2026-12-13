@@ -1,3 +1,4 @@
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -10,6 +11,7 @@ use sha2::{Digest, Sha256};
 use thiserror::Error;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::sync::oneshot;
 use url::Url;
 
 use crate::playback::types::{PlaybackSnapshot, PlaybackSource, PlaybackState, TrackInfo};
@@ -133,6 +135,7 @@ pub struct SpotifyApiClient {
     http: reqwest::Client,
     accounts_base_url: String,
     api_base_url: String,
+    oauth_cancel: Arc<Mutex<Option<oneshot::Sender<()>>>>,
 }
 
 impl SpotifyApiClient {
@@ -158,10 +161,12 @@ impl SpotifyApiClient {
             http,
             accounts_base_url: accounts_base_url.trim_end_matches('/').to_string(),
             api_base_url: api_base_url.trim_end_matches('/').to_string(),
+            oauth_cancel: Arc::new(Mutex::new(None)),
         })
     }
 
     /// Run interactive OAuth 2.0 PKCE login using a temporary loopback listener.
+    /// Automatically cancels any previous pending OAuth listener on port 43821.
     pub async fn authenticate_pkce(&self, raw_client_id: &str) -> Result<(), SpotifyApiError> {
         let client_id =
             validate_spotify_client_id(raw_client_id).map_err(SpotifyApiError::OAuth)?;
@@ -169,16 +174,22 @@ impl SpotifyApiClient {
             return Err(SpotifyApiError::MissingClientId);
         }
 
+        // Cancel any previously hanging OAuth callback listener so re-clicking Connect works cleanly
+        if let Ok(mut guard) = self.oauth_cancel.lock() {
+            if let Some(prev_cancel) = guard.take() {
+                let _ = prev_cancel.send(());
+            }
+        }
+
         let pkce = generate_pkce_pair();
         let state = generate_oauth_state();
 
-        let listener = TcpListener::bind(SPOTIFY_LOOPBACK_ADDR)
-            .await
-            .map_err(|e| {
-                SpotifyApiError::OAuth(format!(
-                    "Could not bind loopback callback on {SPOTIFY_LOOPBACK_ADDR}: {e}"
-                ))
-            })?;
+        let listener = bind_loopback_with_retry(SPOTIFY_LOOPBACK_ADDR).await?;
+
+        let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
+        if let Ok(mut guard) = self.oauth_cancel.lock() {
+            *guard = Some(cancel_tx);
+        }
 
         let mut auth_url = Url::parse(&format!("{}/authorize", self.accounts_base_url))
             .map_err(|e| SpotifyApiError::OAuth(e.to_string()))?;
@@ -201,9 +212,12 @@ impl SpotifyApiClient {
         webbrowser::open(auth_url.as_str())
             .map_err(|e| SpotifyApiError::OAuth(format!("Failed to open browser: {e}")))?;
 
-        let code = tokio::time::timeout(OAUTH_TIMEOUT, wait_for_callback(listener, &state))
-            .await
-            .map_err(|_| SpotifyApiError::OAuth("Spotify login timed out after 3 minutes.".into()))??;
+        let code = tokio::time::timeout(
+            OAUTH_TIMEOUT,
+            wait_for_callback(listener, &state, cancel_rx),
+        )
+        .await
+        .map_err(|_| SpotifyApiError::OAuth("Spotify login timed out after 3 minutes.".into()))??;
 
         let tokens = self
             .exchange_code(&client_id, &code, &pkce.verifier)
@@ -428,74 +442,118 @@ impl SpotifyApiClient {
     }
 }
 
+async fn bind_loopback_with_retry(addr: &str) -> Result<TcpListener, SpotifyApiError> {
+    let mut last_err = None;
+    for attempt in 0..12 {
+        match TcpListener::bind(addr).await {
+            Ok(listener) => return Ok(listener),
+            Err(e) => {
+                last_err = Some(e);
+                if attempt < 11 {
+                    tokio::time::sleep(Duration::from_millis(50)).await;
+                }
+            }
+        }
+    }
+    Err(SpotifyApiError::OAuth(format!(
+        "Could not bind loopback callback on {addr}: {}",
+        last_err.map(|e| e.to_string()).unwrap_or_default()
+    )))
+}
+
 async fn wait_for_callback(
     listener: TcpListener,
     expected_state: &str,
+    mut cancel_rx: oneshot::Receiver<()>,
 ) -> Result<String, SpotifyApiError> {
-    let (mut stream, _) = listener
-        .accept()
-        .await
-        .map_err(|e| SpotifyApiError::OAuth(format!("Callback accept failed: {e}")))?;
+    loop {
+        let mut stream = tokio::select! {
+            _ = &mut cancel_rx => {
+                return Err(SpotifyApiError::OAuth(
+                    "Previous login attempt cancelled — starting new sign-in.".into(),
+                ));
+            }
+            accepted = listener.accept() => {
+                let (stream, _) = accepted
+                    .map_err(|e| SpotifyApiError::OAuth(format!("Callback accept failed: {e}")))?;
+                stream
+            }
+        };
 
-    let mut buf = [0u8; 4096];
-    let n = stream
-        .read(&mut buf)
-        .await
-        .map_err(|e| SpotifyApiError::OAuth(format!("Callback read failed: {e}")))?;
-    let req_str = String::from_utf8_lossy(&buf[..n]);
+        let mut buf = [0u8; 4096];
+        let n = stream
+            .read(&mut buf)
+            .await
+            .map_err(|e| SpotifyApiError::OAuth(format!("Callback read failed: {e}")))?;
+        let req_str = String::from_utf8_lossy(&buf[..n]);
 
-    let first_line = req_str.lines().next().unwrap_or("");
-    let path_and_query = first_line.split_whitespace().nth(1).unwrap_or("");
-    let full_url = Url::parse(&format!("http://127.0.0.1{path_and_query}"))
-        .map_err(|e| SpotifyApiError::OAuth(format!("Invalid callback request: {e}")))?;
+        let first_line = req_str.lines().next().unwrap_or("");
+        let path_and_query = first_line.split_whitespace().nth(1).unwrap_or("");
+        let full_url = match Url::parse(&format!("http://127.0.0.1{path_and_query}")) {
+            Ok(u) => u,
+            Err(_) => continue,
+        };
 
-    let mut code = None;
-    let mut state = None;
-    let mut oauth_error = None;
-    for (k, v) in full_url.query_pairs() {
-        match k.as_ref() {
-            "code" => code = Some(v.into_owned()),
-            "state" => state = Some(v.into_owned()),
-            "error" => oauth_error = Some(v.into_owned()),
-            _ => {}
+        // Ignore browser auxiliary requests like /favicon.ico and keep listening for /callback
+        if full_url.path() != "/callback" {
+            let not_found =
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            let _ = stream.write_all(not_found.as_bytes()).await;
+            let _ = stream.shutdown().await;
+            continue;
         }
+
+        let mut code = None;
+        let mut state = None;
+        let mut oauth_error = None;
+        for (k, v) in full_url.query_pairs() {
+            match k.as_ref() {
+                "code" => code = Some(v.into_owned()),
+                "state" => state = Some(v.into_owned()),
+                "error" => oauth_error = Some(v.into_owned()),
+                _ => {}
+            }
+        }
+
+        let ok = oauth_error.is_none()
+            && state.as_deref() == Some(expected_state)
+            && code.as_deref().map(|c| !c.is_empty()).unwrap_or(false);
+
+        // Static, non-reflected HTML response (zero XSS surface)
+        let body = if ok {
+            "<!doctype html><html><body style='font-family:system-ui;background:#F5F1EB;color:#2B2926;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>Ya Yey connected to Spotify</h2><p>You can safely close this browser tab.</p></div></body></html>"
+        } else {
+            "<!doctype html><html><body style='font-family:system-ui;background:#F5F1EB;color:#2B2926;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>Spotify authorization was cancelled</h2><p>Return to Ya Yey to try again.</p></div></body></html>"
+        };
+
+        let response = format!(
+            "HTTP/1.1 {} {}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+            if ok { 200 } else { 400 },
+            if ok { "OK" } else { "Bad Request" },
+            body.len(),
+            body
+        );
+        let _ = stream.write_all(response.as_bytes()).await;
+        let _ = stream.shutdown().await;
+
+        if let Some(err) = oauth_error {
+            return Err(SpotifyApiError::OAuth(format!(
+                "Spotify denied access: {err}"
+            )));
+        }
+        if state.as_deref() != Some(expected_state) {
+            return Err(SpotifyApiError::OAuth(
+                "OAuth state mismatch; possible CSRF attempt.".into(),
+            ));
+        }
+        return code.ok_or_else(|| SpotifyApiError::OAuth("Missing authorization code.".into()));
     }
-
-    let ok = oauth_error.is_none()
-        && state.as_deref() == Some(expected_state)
-        && code.as_deref().map(|c| !c.is_empty()).unwrap_or(false);
-
-    // Static, non-reflected HTML response (zero XSS surface)
-    let body = if ok {
-        "<!doctype html><html><body style='font-family:system-ui;background:#F5F1EB;color:#2B2926;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>Ya Yey connected to Spotify</h2><p>You can safely close this browser tab.</p></div></body></html>"
-    } else {
-        "<!doctype html><html><body style='font-family:system-ui;background:#F5F1EB;color:#2B2926;display:grid;place-items:center;height:100vh;margin:0'><div style='text-align:center'><h2>Spotify authorization was cancelled</h2><p>Return to Ya Yey to try again.</p></div></body></html>"
-    };
-
-    let response = format!(
-        "HTTP/1.1 {} {}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-        if ok { 200 } else { 400 },
-        if ok { "OK" } else { "Bad Request" },
-        body.len(),
-        body
-    );
-    let _ = stream.write_all(response.as_bytes()).await;
-    let _ = stream.shutdown().await;
-
-    if let Some(err) = oauth_error {
-        return Err(SpotifyApiError::OAuth(format!("Spotify denied access: {err}")));
-    }
-    if state.as_deref() != Some(expected_state) {
-        return Err(SpotifyApiError::OAuth(
-            "OAuth state mismatch; possible CSRF attempt.".into(),
-        ));
-    }
-    code.ok_or_else(|| SpotifyApiError::OAuth("Missing authorization code.".into()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tokio::net::TcpStream;
 
     #[test]
     fn pkce_challenge_matches_rfc7636_sha256() {
@@ -503,5 +561,46 @@ mod tests {
         assert!(pair.verifier.len() >= 43);
         let expected = URL_SAFE_NO_PAD.encode(Sha256::digest(pair.verifier.as_bytes()));
         assert_eq!(pair.challenge, expected);
+    }
+
+    #[tokio::test]
+    async fn callback_ignores_favicon_and_accepts_valid_callback() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (_tx, rx) = oneshot::channel();
+
+        let server = tokio::spawn(async move { wait_for_callback(listener, "state123", rx).await });
+
+        // First request: /favicon.ico (must be ignored)
+        let mut s1 = TcpStream::connect(addr).await.unwrap();
+        s1.write_all(b"GET /favicon.ico HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .await
+            .unwrap();
+        let mut resp1 = [0u8; 128];
+        let _ = s1.read(&mut resp1).await;
+
+        // Second request: actual Spotify OAuth callback
+        let mut s2 = TcpStream::connect(addr).await.unwrap();
+        s2.write_all(b"GET /callback?code=authcode99&state=state123 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .await
+            .unwrap();
+
+        let code = server.await.unwrap().unwrap();
+        assert_eq!(code, "authcode99");
+    }
+
+    #[tokio::test]
+    async fn cancelling_callback_releases_port_immediately() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let (tx, rx) = oneshot::channel();
+
+        let server = tokio::spawn(async move { wait_for_callback(listener, "state123", rx).await });
+        tx.send(()).unwrap();
+        assert!(server.await.unwrap().is_err());
+
+        // Port must now be immediately re-bindable
+        let rebound = bind_loopback_with_retry(&addr.to_string()).await;
+        assert!(rebound.is_ok());
     }
 }
