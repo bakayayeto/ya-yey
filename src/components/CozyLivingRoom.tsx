@@ -55,7 +55,7 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     >
       {/* PHOTOREALISTIC 3D LIVING ROOM SPACE WITH SUBTLE CAMERA PARALLAX */}
       <div
-        className="absolute inset-0 transition-transform duration-300 ease-out will-change-transform"
+        className="absolute inset-0 transition-transform duration-300 ease-out"
         style={{
           transform: `scale(1.055) rotateX(${cameraTilt.rx.toFixed(2)}deg) rotateY(${cameraTilt.ry.toFixed(2)}deg) translate3d(${cameraTilt.tx.toFixed(1)}px, ${cameraTilt.ty.toFixed(1)}px, 0)`,
         }}

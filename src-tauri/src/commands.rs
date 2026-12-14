@@ -141,7 +141,7 @@ pub async fn set_lock_state(
 
 #[tauri::command]
 pub async fn hide_overlay(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
-    set_overlay_visible(&app, &state.window_state, false)?;
+    set_overlay_visible(&app, &state.window_state, None, false)?;
     Ok(())
 }
 
@@ -174,7 +174,8 @@ pub async fn enter_overlay_mode(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    enter_overlay_from_landing(&app, &state.window_state)
+    let bounds = state.config.read().await.overlay_bounds.clone();
+    enter_overlay_from_landing(&app, &state.window_state, bounds.as_ref())
 }
 
 #[tauri::command]

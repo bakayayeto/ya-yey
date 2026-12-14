@@ -9,7 +9,7 @@ pub mod window;
 
 use std::sync::Arc;
 
-use tauri::{AppHandle, Manager, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_autostart::MacosLauncher;
 use tokio::sync::RwLock;
 
@@ -23,9 +23,7 @@ use crate::lyrics::lrclib::LrclibClient;
 use crate::lyrics::LyricsService;
 use crate::playback::PlaybackCoordinator;
 use crate::tray::build_system_tray;
-use crate::window::{
-    restore_overlay_bounds, OverlayWindowState, LANDING_LABEL, OVERLAY_LABEL, SETTINGS_LABEL,
-};
+use crate::window::{open_landing_window, OverlayWindowState, LANDING_LABEL, OVERLAY_LABEL};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -71,10 +69,8 @@ pub fn run() {
                     let _ = win.unminimize();
                     let _ = win.set_always_on_top(true);
                 }
-            } else if let Some(landing) = app.get_webview_window(LANDING_LABEL) {
-                let _ = landing.show();
-                let _ = landing.unminimize();
-                let _ = landing.set_focus();
+            } else if let Some(state) = app.try_state::<AppState>() {
+                let _ = open_landing_window(app, &state.window_state);
             }
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
@@ -112,36 +108,15 @@ pub fn run() {
         .setup(move |app| {
             let handle = app.handle().clone();
 
-            // Restore dual-monitor overlay bounds safely
-            if let Some(overlay) = app.get_webview_window(OVERLAY_LABEL) {
-                restore_overlay_bounds(&overlay, initial_config.overlay_bounds.as_ref());
-                let _ = overlay.set_always_on_top(true);
-            }
-
-            // Closing the landing room quits cleanly if overlay isn't active; otherwise just hides it
+            // Closing the landing room quits cleanly if overlay isn't active
             if let Some(landing_win) = app.get_webview_window(LANDING_LABEL) {
-                let win_clone = landing_win.clone();
                 let app_close = handle.clone();
                 let ws_close = Arc::clone(&window_state);
                 landing_win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        if ws_close.visible.load(std::sync::atomic::Ordering::SeqCst) {
-                            let _ = win_clone.hide();
-                        } else {
+                    if let WindowEvent::CloseRequested { .. } = event {
+                        if !ws_close.visible.load(std::sync::atomic::Ordering::SeqCst) {
                             app_close.exit(0);
                         }
-                    }
-                });
-            }
-
-            // Hide settings window on close instead of destroying it
-            if let Some(settings_win) = app.get_webview_window(SETTINGS_LABEL) {
-                let win_clone = settings_win.clone();
-                settings_win.on_window_event(move |event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        let _ = win_clone.hide();
                     }
                 });
             }
@@ -179,8 +154,17 @@ pub fn run() {
 
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Ya Yey");
+        .build(tauri::generate_context!())
+        .expect("error while building Ya Yey")
+        .run(|_app, event| {
+            // Keep the lightweight Rust tray process alive when windows are dynamically destroyed
+            // (e.g., closing Settings or hiding Overlay to tray); explicit `app.exit(0)` still quits.
+            if let RunEvent::ExitRequested { api, code, .. } = event {
+                if code.is_none() {
+                    api.prevent_exit();
+                }
+            }
+        });
 }
 
 #[cfg(not(debug_assertions))]

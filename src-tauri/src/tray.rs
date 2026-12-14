@@ -74,6 +74,7 @@ pub fn build_system_tray(
     let cfg_clone = Arc::clone(&config_state);
     let win_clone = Arc::clone(&window_state);
     let click_win_clone = Arc::clone(&window_state);
+    let click_cfg_clone = Arc::clone(&config_state);
 
     let mut builder = TrayIconBuilder::with_id("ya-yey-tray")
         .tooltip("Ya Yey — Live Spotify Lyrics")
@@ -84,7 +85,13 @@ pub fn build_system_tray(
                 let _ = toggle_overlay_locked(app, &win_clone);
             }
             "toggle_visibility" => {
-                let _ = toggle_overlay_visible(app, &win_clone);
+                let app_h = app.clone();
+                let win_r = Arc::clone(&win_clone);
+                let cfg_r = Arc::clone(&cfg_clone);
+                tauri::async_runtime::spawn(async move {
+                    let bounds = cfg_r.read().await.overlay_bounds.clone();
+                    let _ = toggle_overlay_visible(&app_h, &win_r, bounds.as_ref());
+                });
             }
             "open_landing" => {
                 let _ = open_landing_window(app, &win_clone);
@@ -135,6 +142,11 @@ pub fn build_system_tray(
             "connect_spotify" => {
                 let _ = open_settings_window(app);
                 let _ = app.emit(EVENT_FOCUS_SPOTIFY, true);
+                let app_h = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    let _ = app_h.emit(EVENT_FOCUS_SPOTIFY, true);
+                });
             }
             "open_settings" => {
                 let _ = open_settings_window(app);
@@ -142,6 +154,11 @@ pub fn build_system_tray(
             "check_updates" => {
                 let _ = open_settings_window(app);
                 let _ = app.emit(EVENT_CHECK_UPDATES, true);
+                let app_h = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    let _ = app_h.emit(EVENT_CHECK_UPDATES, true);
+                });
             }
             "quit" => {
                 app.exit(0);
@@ -155,11 +172,16 @@ pub fn build_system_tray(
                 ..
             } = event
             {
-                let app = tray.app_handle();
+                let app = tray.app_handle().clone();
                 if click_win_clone.visible.load(Ordering::SeqCst) {
-                    let _ = toggle_overlay_locked(app, &click_win_clone);
+                    let _ = toggle_overlay_locked(&app, &click_win_clone);
                 } else {
-                    let _ = toggle_overlay_visible(app, &click_win_clone);
+                    let win_r = Arc::clone(&click_win_clone);
+                    let cfg_r = Arc::clone(&click_cfg_clone);
+                    tauri::async_runtime::spawn(async move {
+                        let bounds = cfg_r.read().await.overlay_bounds.clone();
+                        let _ = toggle_overlay_visible(&app, &win_r, bounds.as_ref());
+                    });
                 }
             }
         });
