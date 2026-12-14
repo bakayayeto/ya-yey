@@ -127,13 +127,16 @@ export function stepBallPhysics(
 
 export function createInitialLeaves(): LeafState[] {
   return [
-    { id: 0, angle: 0, angularVelocity: 0, stiffness: 28, damping: 4.2, phase: 0.0, normX: 0.80, normY: 0.62 },
-    { id: 1, angle: 0, angularVelocity: 0, stiffness: 24, damping: 3.8, phase: 0.9, normX: 0.82, normY: 0.56 },
-    { id: 2, angle: 0, angularVelocity: 0, stiffness: 32, damping: 4.5, phase: 1.7, normX: 0.85, normY: 0.52 },
-    { id: 3, angle: 0, angularVelocity: 0, stiffness: 22, damping: 3.6, phase: 2.5, normX: 0.88, normY: 0.57 },
-    { id: 4, angle: 0, angularVelocity: 0, stiffness: 30, damping: 4.3, phase: 3.3, normX: 0.90, normY: 0.63 },
-    { id: 5, angle: 0, angularVelocity: 0, stiffness: 26, damping: 4.0, phase: 4.1, normX: 0.84, normY: 0.65 },
-    { id: 6, angle: 0, angularVelocity: 0, stiffness: 20, damping: 3.4, phase: 5.0, normX: 0.86, normY: 0.48 },
+    // Right foreground stoneware olive planter branches
+    { id: 0, angle: 0, angularVelocity: 0, stiffness: 26, damping: 3.9, phase: 0.0, normX: 0.86, normY: 0.78 },
+    { id: 1, angle: 0, angularVelocity: 0, stiffness: 22, damping: 3.5, phase: 0.8, normX: 0.89, normY: 0.70 },
+    { id: 2, angle: 0, angularVelocity: 0, stiffness: 29, damping: 4.2, phase: 1.6, normX: 0.92, normY: 0.65 },
+    { id: 3, angle: 0, angularVelocity: 0, stiffness: 20, damping: 3.3, phase: 2.4, normX: 0.94, normY: 0.73 },
+    { id: 4, angle: 0, angularVelocity: 0, stiffness: 25, damping: 3.8, phase: 3.2, normX: 0.96, normY: 0.80 },
+    // Left foreground trailing olive sprigs near curtain daylight
+    { id: 5, angle: 0, angularVelocity: 0, stiffness: 23, damping: 3.6, phase: 1.2, normX: 0.07, normY: 0.78 },
+    { id: 6, angle: 0, angularVelocity: 0, stiffness: 19, damping: 3.2, phase: 2.7, normX: 0.11, normY: 0.72 },
+    { id: 7, angle: 0, angularVelocity: 0, stiffness: 27, damping: 4.0, phase: 4.1, normX: 0.05, normY: 0.66 },
   ];
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import wallPaintingUrl from "../assets/wall-painting.jpg";
+import livingRoomUrl from "../assets/cozy-living-room.jpg";
 import {
   createInitialBall,
   createInitialLeaves,
@@ -14,26 +14,102 @@ interface CozyLivingRoomProps {
   onFirstInteract?: () => void;
 }
 
-const LEAF_SHAPES = [
-  { baseX: 74, baseY: 168, baseRot: -44, len: 92, width: 28, color: "#688064", vein: "#89A384" },
-  { baseX: 84, baseY: 160, baseRot: -24, len: 112, width: 32, color: "#587054", vein: "#7A9475" },
-  { baseX: 98, baseY: 154, baseRot: -6, len: 126, width: 34, color: "#769070", vein: "#9AB394" },
-  { baseX: 112, baseY: 158, baseRot: 18, len: 116, width: 31, color: "#5F785B", vein: "#819C7C" },
-  { baseX: 124, baseY: 166, baseRot: 42, len: 94, width: 27, color: "#7D9677", vein: "#A2BA9C" },
-  { baseX: 92, baseY: 168, baseRot: -62, len: 76, width: 24, color: "#88A081", vein: "#ABC0A5" },
-  { baseX: 104, baseY: 152, baseRot: 5, len: 138, width: 30, color: "#4D6449", vein: "#708A6C" },
+interface BranchSpec {
+  leafIndex: number;
+  baseX: number;
+  baseY: number;
+  baseRot: number;
+  len: number;
+  colorDark: string;
+  colorLight: string;
+  pairs: number;
+}
+
+const RIGHT_OLIVE_BRANCHES: BranchSpec[] = [
+  { leafIndex: 0, baseX: 92, baseY: 196, baseRot: -48, len: 118, colorDark: "#4B5942", colorLight: "#6E7F61", pairs: 4 },
+  { leafIndex: 1, baseX: 106, baseY: 188, baseRot: -24, len: 146, colorDark: "#3F4C37", colorLight: "#627356", pairs: 5 },
+  { leafIndex: 2, baseX: 120, baseY: 184, baseRot: -4, len: 162, colorDark: "#536249", colorLight: "#788B6A", pairs: 5 },
+  { leafIndex: 3, baseX: 134, baseY: 188, baseRot: 18, len: 140, colorDark: "#43503A", colorLight: "#687A5C", pairs: 4 },
+  { leafIndex: 4, baseX: 146, baseY: 196, baseRot: 40, len: 112, colorDark: "#59684E", colorLight: "#7F9171", pairs: 4 },
 ];
+
+const LEFT_OLIVE_SPRIGS: BranchSpec[] = [
+  { leafIndex: 5, baseX: 46, baseY: 198, baseRot: 12, len: 122, colorDark: "#4C5A43", colorLight: "#748667", pairs: 4 },
+  { leafIndex: 6, baseX: 60, baseY: 194, baseRot: 32, len: 142, colorDark: "#59684F", colorLight: "#829475", pairs: 5 },
+  { leafIndex: 7, baseX: 34, baseY: 196, baseRot: -10, len: 134, colorDark: "#3F4C38", colorLight: "#66785B", pairs: 4 },
+];
+
+const DUST_MOTES = [
+  { left: "14%", top: "24%", size: 3, delay: "0s", dur: "11s" },
+  { left: "22%", top: "42%", size: 2.5, delay: "2.2s", dur: "14s" },
+  { left: "31%", top: "30%", size: 3.5, delay: "4.1s", dur: "12s" },
+  { left: "18%", top: "58%", size: 2, delay: "1.4s", dur: "15s" },
+  { left: "68%", top: "26%", size: 2.5, delay: "3.0s", dur: "13s" },
+  { left: "78%", top: "44%", size: 3, delay: "0.7s", dur: "12s" },
+];
+
+function OliveBranch({
+  spec,
+  windAngle,
+}: {
+  spec: BranchSpec;
+  windAngle: number;
+}) {
+  const totalRot = spec.baseRot + windAngle;
+  const leafNodes = [];
+  for (let i = 1; i <= spec.pairs; i++) {
+    const t = i / (spec.pairs + 0.6);
+    const y = -spec.len * t;
+    const leafLen = 22 + (1 - Math.abs(t - 0.55)) * 12;
+    const leafW = 7.5 + (1 - t) * 2.5;
+    leafNodes.push(
+      <g key={`l-${i}`} transform={`translate(0, ${y.toFixed(1)}) rotate(-44)`}>
+        <path
+          d={`M 0 0 C ${-leafW} ${-leafLen * 0.35}, ${-leafW * 0.7} ${-leafLen * 0.85}, 0 ${-leafLen} C ${leafW * 0.7} ${-leafLen * 0.85}, ${leafW} ${-leafLen * 0.35}, 0 0 Z`}
+          fill={i % 2 === 0 ? spec.colorLight : spec.colorDark}
+        />
+      </g>,
+      <g key={`r-${i}`} transform={`translate(0, ${(y + 6).toFixed(1)}) rotate(44)`}>
+        <path
+          d={`M 0 0 C ${-leafW} ${-leafLen * 0.35}, ${-leafW * 0.7} ${-leafLen * 0.85}, 0 ${-leafLen} C ${leafW * 0.7} ${-leafLen * 0.85}, ${leafW} ${-leafLen * 0.35}, 0 0 Z`}
+          fill={i % 2 === 0 ? spec.colorDark : spec.colorLight}
+        />
+      </g>,
+    );
+  }
+
+  return (
+    <g
+      transform={`translate(${spec.baseX}, ${spec.baseY}) rotate(${totalRot.toFixed(2)})`}
+    >
+      {/* Natural tapered woody olive twig */}
+      <path
+        d={`M 0 0 Q 3 ${(-spec.len * 0.45).toFixed(1)} 0 ${(-spec.len).toFixed(1)}`}
+        stroke="#5A4B3C"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        fill="none"
+      />
+      {leafNodes}
+      {/* Terminal tip leaf */}
+      <path
+        d={`M 0 ${(-spec.len).toFixed(1)} C -7 ${(-spec.len - 10).toFixed(1)}, -5 ${(-spec.len - 22).toFixed(1)}, 0 ${(-spec.len - 26).toFixed(1)} C 5 ${(-spec.len - 22).toFixed(1)}, 7 ${(-spec.len - 10).toFixed(1)}, 0 ${(-spec.len).toFixed(1)} Z`}
+        fill={spec.colorLight}
+      />
+    </g>
+  );
+}
 
 export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [lampOn, setLampOn] = useState(true);
-  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const [cameraTilt, setCameraTilt] = useState({ rx: 0, ry: 0, tx: 0, ty: 0 });
   const [ball, setBall] = useState<BallState>(() =>
-    createInitialBall({ width: 980, height: 640, floorY: 560 }),
+    createInitialBall({ width: 980, height: 640, floorY: 575 }),
   );
   const [leaves, setLeaves] = useState<LeafState[]>(createInitialLeaves);
 
-  const boundsRef = useRef({ width: 980, height: 640, floorY: 560 });
+  const boundsRef = useRef({ width: 980, height: 640, floorY: 575 });
   const ballRef = useRef<BallState>(ball);
   const leavesRef = useRef<LeafState[]>(leaves);
   const cursorRef = useRef<{ x: number; y: number; vx: number; vy: number; active: boolean }>({
@@ -53,7 +129,6 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     }
   };
 
-  // Track responsive room dimensions (including F11 fullscreen)
   useEffect(() => {
     const updateSize = () => {
       const el = containerRef.current;
@@ -61,7 +136,7 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       const rect = el.getBoundingClientRect();
       const width = Math.max(320, rect.width);
       const height = Math.max(300, rect.height);
-      const floorY = height * 0.87;
+      const floorY = height * 0.90;
       boundsRef.current = { width, height, floorY };
 
       const b = ballRef.current;
@@ -79,7 +154,6 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     return () => window.removeEventListener("resize", updateSize);
   }, []);
 
-  // 60fps lightweight spring & bounce physics loop
   useEffect(() => {
     let rafId = 0;
     let lastTime = performance.now();
@@ -91,7 +165,6 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       const bounds = boundsRef.current;
       const cur = cursorRef.current;
 
-      // Decay cursor velocity gently between mousemove events
       cur.vx *= 0.84;
       cur.vy *= 0.84;
 
@@ -104,23 +177,22 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       ballRef.current = nextBall;
 
       const windSources: WindSource[] = [];
-      if (cur.active && (Math.abs(cur.vx) > 8 || Math.abs(cur.vy) > 8)) {
+      if (cur.active && (Math.abs(cur.vx) > 6 || Math.abs(cur.vy) > 6)) {
         windSources.push({
           x: cur.x,
           y: cur.y,
           vx: cur.vx,
           vy: cur.vy,
-          radius: Math.max(190, bounds.width * 0.24),
+          radius: Math.max(220, bounds.width * 0.25),
         });
       }
-      // Ball moving near the plant also creates a subtle breeze!
       if (Math.abs(nextBall.vx) > 35 || Math.abs(nextBall.vy) > 35) {
         windSources.push({
           x: nextBall.x,
           y: nextBall.y,
-          vx: nextBall.vx * 0.65,
+          vx: nextBall.vx * 0.7,
           vy: nextBall.vy * 0.4,
-          radius: 170,
+          radius: 185,
         });
       }
 
@@ -156,18 +228,22 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     cursorRef.current = {
       x,
       y,
-      vx: Math.max(-2400, Math.min(2400, dx * 48)),
-      vy: Math.max(-2400, Math.min(2400, dy * 48)),
+      vx: Math.max(-2400, Math.min(2400, dx * 52)),
+      vy: Math.max(-2400, Math.min(2400, dy * 52)),
       active: true,
     };
 
-    // Subtle living-room depth parallax for the framed wall painting
+    // Smooth 3D camera parallax depth across the photorealistic room
     const nx = (x / Math.max(1, rect.width) - 0.5) * 2;
     const ny = (y / Math.max(1, rect.height) - 0.5) * 2;
-    setParallax({ x: nx * 5, y: ny * 3.5 });
+    setCameraTilt({
+      rx: -ny * 1.4,
+      ry: nx * 1.8,
+      tx: -nx * 14,
+      ty: -ny * 9,
+    });
 
-    // If brushing across the plant region, mark interacted
-    if (x > rect.width * 0.68 && y > rect.height * 0.35 && Math.abs(dx) > 4) {
+    if ((x > rect.width * 0.76 || x < rect.width * 0.2) && y > rect.height * 0.45 && Math.abs(dx) > 4) {
       markInteracted();
     }
   };
@@ -197,7 +273,7 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     try {
       e.currentTarget.releasePointerCapture(e.pointerId);
     } catch {
-      // Ignore if capture already released
+      // Safe no-op
     }
 
     const start = grabClickStartRef.current;
@@ -205,22 +281,20 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     const cur = cursorRef.current;
     const moved = start ? Math.hypot(cur.x - start.x, cur.y - start.y) : 999;
 
-    // Quick click tap gives a cheerful playful hop!
     if (elapsed < 220 && moved < 14) {
       ballRef.current = {
         ...ballRef.current,
         grabbed: false,
         vx: (Math.random() - 0.5) * 380,
-        vy: -680,
+        vy: -700,
         scaleX: 0.88,
         scaleY: 1.16,
       };
     } else {
-      // Flick / toss with cursor momentum
       ballRef.current = {
         ...ballRef.current,
         grabbed: false,
-        vx: Math.max(-1350, Math.min(1350, cur.vx * 0.68)),
+        vx: Math.max(-1400, Math.min(1400, cur.vx * 0.68)),
         vy: Math.max(-1250, Math.min(1000, cur.vy * 0.68)),
       };
     }
@@ -229,8 +303,8 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
 
   const bounds = boundsRef.current;
   const heightAboveFloor = Math.max(0, bounds.floorY - ball.radius - ball.y);
-  const shadowScale = Math.max(0.35, 1 - heightAboveFloor / 360);
-  const shadowOpacity = Math.max(0.08, 0.28 * shadowScale);
+  const shadowScale = Math.max(0.32, 1 - heightAboveFloor / 360);
+  const shadowOpacity = Math.max(0.1, 0.38 * shadowScale);
 
   return (
     <div
@@ -238,289 +312,157 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       onPointerMove={handlePointerMove}
       onPointerLeave={() => {
         cursorRef.current.active = false;
+        setCameraTilt({ rx: 0, ry: 0, tx: 0, ty: 0 });
         if (ballRef.current.grabbed) {
           ballRef.current = { ...ballRef.current, grabbed: false };
         }
       }}
-      className="relative w-full h-full overflow-hidden select-none"
-      style={{
-        background: lampOn
-          ? "linear-gradient(175deg, #F6F0E6 0%, #EFE6D8 62%, #E7DCCB 100%)"
-          : "linear-gradient(175deg, #EAE6DF 0%, #E1DCD3 62%, #D8D2C8 100%)",
-        transition: "background 500ms ease",
-      }}
+      className="relative w-full h-full overflow-hidden select-none bg-[#231E19]"
+      style={{ perspective: "1400px" }}
     >
-      {/* Soft afternoon sunlight diagonal window beams */}
+      {/* PHOTOREALISTIC 3D LIVING ROOM LAYER WITH GENTLE CAMERA PARALLAX */}
+      <div
+        className="absolute inset-0 transition-transform duration-300 ease-out will-change-transform"
+        style={{
+          transform: `scale(1.055) rotateX(${cameraTilt.rx.toFixed(2)}deg) rotateY(${cameraTilt.ry.toFixed(2)}deg) translate3d(${cameraTilt.tx.toFixed(1)}px, ${cameraTilt.ty.toFixed(1)}px, 0)`,
+        }}
+      >
+        <img
+          src={livingRoomUrl}
+          alt="Cozy minimalist living room with framed wall painting"
+          draggable={false}
+          className="w-full h-full object-cover object-center transition-all duration-700"
+          style={{
+            filter: lampOn
+              ? "brightness(1.0) saturate(1.02) contrast(1.01)"
+              : "brightness(0.76) saturate(0.88) contrast(1.05)",
+          }}
+        />
+
+        {/* Interactive invisible hotspot directly over the standing floor lamp on the right */}
+        <button
+          type="button"
+          onClick={() => {
+            setLampOn((prev) => !prev);
+            markInteracted();
+          }}
+          title={lampOn ? "Dim cozy floor lamp" : "Turn on cozy floor lamp"}
+          className="absolute cursor-pointer rounded-xl focus:outline-none transition-opacity"
+          style={{
+            left: "78.5%",
+            top: "31%",
+            width: "13%",
+            height: "21%",
+            background: lampOn
+              ? "radial-gradient(circle, rgba(255, 224, 166, 0.16) 0%, rgba(255, 224, 166, 0) 70%)"
+              : "transparent",
+          }}
+        />
+      </div>
+
+      {/* Warm golden lamp bloom overlay when lamp is lit */}
       <div
         className="pointer-events-none absolute inset-0 transition-opacity duration-700"
         style={{
-          opacity: lampOn ? 0.72 : 0.35,
+          opacity: lampOn ? 0.55 : 0,
           background:
-            "linear-gradient(118deg, rgba(255, 249, 235, 0.68) 0%, rgba(255, 248, 232, 0.18) 38%, rgba(255, 248, 232, 0) 64%)",
+            "radial-gradient(circle at 84% 42%, rgba(255, 214, 148, 0.22) 0%, rgba(255, 214, 148, 0.05) 32%, transparent 60%)",
         }}
       />
 
-      {/* Warm lamp ambient radial glow on the left wall */}
-      <div
-        className="pointer-events-none absolute -left-16 top-[16%] w-[44%] h-[68%] rounded-full transition-opacity duration-500"
-        style={{
-          opacity: lampOn ? 0.85 : 0,
-          background:
-            "radial-gradient(circle, rgba(255, 224, 174, 0.42) 0%, rgba(255, 224, 174, 0.14) 45%, rgba(255, 224, 174, 0) 75%)",
-        }}
-      />
-
-      {/* Cozy minimalist floor & wooden baseboard */}
-      <div
-        className="pointer-events-none absolute left-0 right-0 bottom-0"
-        style={{
-          height: "24%",
-          background: "linear-gradient(180deg, #DFCFB9 0%, #D4C0A6 100%)",
-          borderTop: "7px solid #EFE7DA",
-          boxShadow: "inset 0 6px 14px rgba(84, 64, 44, 0.08)",
-        }}
-      >
-        {/* Subtle pale-oak floorboard lines */}
-        <div
-          className="w-full h-full opacity-25"
-          style={{
-            backgroundImage:
-              "repeating-linear-gradient(180deg, transparent 0px, transparent 26px, rgba(110, 86, 62, 0.25) 27px)",
-          }}
-        />
-      </div>
-
-      {/* Soft woven oatmeal living room rug */}
-      <div
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[3%] w-[78%] max-w-[900px] h-[16%] rounded-[999px]"
-        style={{
-          background: "radial-gradient(ellipse at center, #F3ECE2 0%, #E7DDD0 78%, #DFD3C3 100%)",
-          boxShadow: "0 6px 20px rgba(72, 56, 38, 0.09)",
-          border: "1px solid rgba(130, 108, 84, 0.16)",
-        }}
-      />
-
-      {/* Clickable minimalist standing floor lamp (left side) */}
-      <button
-        type="button"
-        onClick={() => {
-          setLampOn((prev) => !prev);
-          markInteracted();
-        }}
-        title={lampOn ? "Dim cozy lamp" : "Turn on cozy lamp"}
-        className="group absolute left-[6.5%] bottom-[16%] z-10 flex flex-col items-center cursor-pointer focus:outline-none"
-        style={{ height: "54%" }}
-      >
-        {/* Linen lamp shade */}
-        <div
-          className="relative w-16 h-12 rounded-t-[20px] rounded-b-[6px] transition-all duration-300 group-hover:scale-[1.03]"
-          style={{
-            background: lampOn
-              ? "linear-gradient(180deg, #FBF4E4 0%, #F2DEC0 100%)"
-              : "linear-gradient(180deg, #E6DFD4 0%, #D8CFC2 100%)",
-            boxShadow: lampOn
-              ? "0 8px 34px rgba(240, 186, 104, 0.52), inset 0 -4px 12px rgba(235, 170, 85, 0.3)"
-              : "0 4px 12px rgba(45, 38, 32, 0.12)",
-            border: "1px solid rgba(120, 96, 70, 0.18)",
-          }}
-        />
-        {/* Slender brass/walnut stem */}
-        <div
-          className="w-1.5 flex-1"
-          style={{
-            background: "linear-gradient(90deg, #8B7055 0%, #B49676 50%, #7C6249 100%)",
-          }}
-        />
-        {/* Weighted minimalist base */}
-        <div
-          className="w-12 h-2.5 rounded-full"
-          style={{
-            background: "linear-gradient(180deg, #8A6F54 0%, #634E39 100%)",
-            boxShadow: "0 4px 10px rgba(45, 36, 26, 0.22)",
-          }}
-        />
-      </button>
-
-      {/* FRAMED WALL PAINTING — User's photo styled as a gallery artwork */}
-      <div
-        className="pointer-events-none absolute left-1/2 top-[8%] z-10 flex flex-col items-center transition-transform duration-200 ease-out"
-        style={{
-          transform: `translate(calc(-50% + ${parallax.x.toFixed(1)}px), ${parallax.y.toFixed(1)}px)`,
-        }}
-      >
-        {/* Subtle brass hanging wire */}
-        <svg width="88" height="16" viewBox="0 0 88 16" className="-mb-1 opacity-55">
-          <circle cx="44" cy="3" r="2.5" fill="#9A7E5B" />
-          <line x1="44" y1="3" x2="10" y2="16" stroke="#9A7E5B" strokeWidth="1" />
-          <line x1="44" y1="3" x2="78" y2="16" stroke="#9A7E5B" strokeWidth="1" />
-        </svg>
-
-        {/* Warm walnut wooden gallery frame */}
-        <div
-          className="p-[9px] rounded-[5px]"
-          style={{
-            background: "linear-gradient(135deg, #8A6849 0%, #6A4D34 52%, #553D29 100%)",
-            boxShadow:
-              "0 18px 34px -10px rgba(48, 36, 24, 0.30), 0 6px 12px rgba(48, 36, 24, 0.14), inset 0 1px 1px rgba(255, 244, 226, 0.35)",
-          }}
-        >
-          {/* Museum off-white archival mat board */}
-          <div
-            className="p-[12px] sm:p-[15px] rounded-[2px]"
+      {/* Subtle floating sunlit dust motes */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {DUST_MOTES.map((m, idx) => (
+          <span
+            key={idx}
+            className="absolute rounded-full bg-[#FFF7E6]/50 animate-pulse"
             style={{
-              backgroundColor: "#FAF6EE",
-              boxShadow: "inset 0 1px 4px rgba(52, 42, 30, 0.16)",
+              left: m.left,
+              top: m.top,
+              width: `${m.size}px`,
+              height: `${m.size}px`,
+              animationDelay: m.delay,
+              animationDuration: m.dur,
+              filter: "blur(0.6px)",
             }}
-          >
-            {/* Framed artwork with subtle warm painterly finish & glass reflection */}
-            <div
-              className="relative overflow-hidden rounded-[1px]"
-              style={{
-                width: "clamp(118px, min(20vw, 28vh), 240px)",
-                aspectRatio: "3 / 4",
-                boxShadow: "inset 0 0 0 1px rgba(60, 48, 36, 0.18)",
-              }}
-            >
-              <img
-                src={wallPaintingUrl}
-                alt="Framed living room painting"
-                draggable={false}
-                className="w-full h-full object-cover object-center"
-                style={{
-                  filter: "saturate(0.95) contrast(0.97) sepia(0.08) brightness(1.01)",
-                }}
-              />
-              {/* Delicate diagonal gallery glass reflection */}
-              <div
-                className="absolute inset-0"
-                style={{
-                  background:
-                    "linear-gradient(125deg, rgba(255, 252, 245, 0.22) 0%, rgba(255, 252, 245, 0.04) 38%, rgba(255, 252, 245, 0) 58%)",
-                }}
-              />
-            </div>
-          </div>
-        </div>
-
-        {/* Tiny minimalist gallery plaque */}
-        <div
-          className="mt-2 px-2.5 py-0.5 rounded-full text-[9px] tracking-[0.22em] uppercase font-semibold"
-          style={{
-            backgroundColor: "rgba(245, 239, 229, 0.82)",
-            color: "#6E6256",
-            border: "1px solid rgba(110, 98, 86, 0.18)",
-          }}
-        >
-          Ya Yey · Lounge
-        </div>
+          />
+        ))}
       </div>
 
-      {/* Minimalist wooden credenza silhouette behind the lower center */}
+      {/* FOREGROUND WIND-REACTIVE OLIVE PLANTER (Bottom-Right 3D Depth Layer) */}
       <div
-        className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-[18%] w-[46%] max-w-[480px] h-[11%] rounded-t-lg"
+        className="pointer-events-none absolute -right-4 -bottom-4 z-20 transition-transform duration-300 ease-out"
         style={{
-          background: "linear-gradient(180deg, #C7AE8F 0%, #B79B79 100%)",
-          boxShadow: "0 12px 22px rgba(60, 44, 28, 0.14), inset 0 2px 0 rgba(255, 247, 234, 0.35)",
-          border: "1px solid rgba(98, 76, 52, 0.20)",
+          width: "clamp(190px, 23vw, 290px)",
+          height: "clamp(220px, 31vw, 350px)",
+          transform: `translate3d(${(cameraTilt.tx * 1.45).toFixed(1)}px, ${(cameraTilt.ty * 1.1).toFixed(1)}px, 0)`,
+          filter: "drop-shadow(0 14px 20px rgba(32, 24, 16, 0.28))",
         }}
       >
-        <div className="absolute inset-y-2 left-1/2 w-px bg-black/10" />
-        <div className="absolute -bottom-4 left-6 w-1.5 h-4 rounded-b bg-[#8C7053] -rotate-6" />
-        <div className="absolute -bottom-4 right-6 w-1.5 h-4 rounded-b bg-[#8C7053] rotate-6" />
-      </div>
-
-      {/* WIND-REACTIVE POTTED BOTANICAL PLANT (Right side) */}
-      <div
-        className="pointer-events-none absolute right-[4%] bottom-[13%] z-20"
-        style={{
-          width: "clamp(165px, 23vw, 250px)",
-          height: "clamp(210px, 34vw, 320px)",
-        }}
-      >
-        <svg viewBox="0 0 200 250" className="w-full h-full overflow-visible">
+        <svg viewBox="0 0 210 250" className="w-full h-full overflow-visible">
           <defs>
-            <linearGradient id="terracottaPot" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#D69A7B" />
-              <stop offset="45%" stopColor="#C48364" />
-              <stop offset="100%" stopColor="#A6694D" />
-            </linearGradient>
-            <linearGradient id="potRim" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="#DFAA8D" />
-              <stop offset="100%" stopColor="#B67658" />
+            <linearGradient id="stonewarePot" x1="0%" y1="0%" x2="100%" y2="25%">
+              <stop offset="0%" stopColor="#CFC6B8" />
+              <stop offset="48%" stopColor="#B5AA9A" />
+              <stop offset="100%" stopColor="#897F71" />
             </linearGradient>
           </defs>
-
-          {/* Soft contact shadow under flower pot */}
-          <ellipse cx="100" cy="236" rx="46" ry="8" fill="rgba(56, 42, 28, 0.18)" />
-
-          {/* Wind-driven organic stems & leaves */}
-          {LEAF_SHAPES.map((shape, idx) => {
-            const leafState = leaves[idx];
-            const totalRot = shape.baseRot + (leafState?.angle ?? 0);
-            const tipY = -shape.len;
-            const halfW = shape.width * 0.52;
-            return (
-              <g
-                key={idx}
-                transform={`translate(${shape.baseX}, ${shape.baseY}) rotate(${totalRot.toFixed(2)})`}
-              >
-                {/* Delicate curved stem */}
-                <path
-                  d={`M 0 0 Q 2 ${tipY * 0.35} 0 ${tipY * 0.92}`}
-                  stroke="#53684E"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                  fill="none"
-                />
-                {/* Minimalist botanical leaf blade */}
-                <path
-                  d={`M 0 ${tipY * 0.22} C ${-halfW} ${tipY * 0.45}, ${-halfW * 0.85} ${tipY * 0.82}, 0 ${tipY} C ${halfW * 0.85} ${tipY * 0.82}, ${halfW} ${tipY * 0.45}, 0 ${tipY * 0.22} Z`}
-                  fill={shape.color}
-                />
-                {/* Soft central leaf vein */}
-                <path
-                  d={`M 0 ${tipY * 0.25} L 0 ${tipY * 0.92}`}
-                  stroke={shape.vein}
-                  strokeWidth="1.1"
-                  strokeLinecap="round"
-                  opacity="0.65"
-                />
-              </g>
-            );
-          })}
-
-          {/* Rich soil bed */}
-          <ellipse cx="100" cy="170" rx="37" ry="7" fill="#5A4738" />
-
-          {/* Sculptural ceramic terracotta flower pot */}
+          {RIGHT_OLIVE_BRANCHES.map((spec) => (
+            <OliveBranch
+              key={spec.leafIndex}
+              spec={spec}
+              windAngle={leaves[spec.leafIndex]?.angle ?? 0}
+            />
+          ))}
+          <ellipse cx="120" cy="196" rx="44" ry="8" fill="#463A2E" />
           <path
-            d="M 62 170 L 72 232 Q 100 240 128 232 L 138 170 Z"
-            fill="url(#terracottaPot)"
+            d="M 74 196 C 68 228, 82 252, 120 252 C 158 252, 172 228, 166 196 Z"
+            fill="url(#stonewarePot)"
           />
-          {/* Rounded pot rim */}
-          <rect x="57" y="162" width="86" height="12" rx="6" fill="url(#potRim)" />
+          <ellipse cx="120" cy="196" rx="46" ry="7" fill="none" stroke="#DDD4C7" strokeWidth="3" />
         </svg>
       </div>
 
-      {/* INTERACTIVE PHYSICS BALL — Dynamic floor shadow */}
+      {/* FOREGROUND WIND-REACTIVE OLIVE SPRIGS (Bottom-Left Subtle Framing) */}
+      <div
+        className="pointer-events-none absolute -left-6 -bottom-5 z-20 transition-transform duration-300 ease-out"
+        style={{
+          width: "clamp(130px, 16vw, 200px)",
+          height: "clamp(160px, 22vw, 250px)",
+          transform: `translate3d(${(cameraTilt.tx * 1.5).toFixed(1)}px, ${(cameraTilt.ty * 1.1).toFixed(1)}px, 0)`,
+          filter: "drop-shadow(0 10px 16px rgba(32, 24, 16, 0.24))",
+        }}
+      >
+        <svg viewBox="0 0 150 210" className="w-full h-full overflow-visible">
+          {LEFT_OLIVE_SPRIGS.map((spec) => (
+            <OliveBranch
+              key={spec.leafIndex}
+              spec={spec}
+              windAngle={leaves[spec.leafIndex]?.angle ?? 0}
+            />
+          ))}
+        </svg>
+      </div>
+
+      {/* 3D INTERACTIVE PHYSICS BALL — Ambient Occlusion Rug Shadow */}
       <div
         className="pointer-events-none absolute z-20 rounded-full"
         style={{
           left: `${ball.x}px`,
-          top: `${bounds.floorY}px`,
-          width: `${ball.radius * 2.1 * shadowScale}px`,
-          height: `${Math.max(8, ball.radius * 0.42 * shadowScale)}px`,
+          top: `${bounds.floorY + 2}px`,
+          width: `${ball.radius * 2.3 * shadowScale}px`,
+          height: `${Math.max(9, ball.radius * 0.44 * shadowScale)}px`,
           transform: "translate(-50%, -50%)",
-          backgroundColor: `rgba(55, 42, 30, ${shadowOpacity.toFixed(3)})`,
-          filter: "blur(4px)",
+          backgroundColor: `rgba(34, 24, 16, ${shadowOpacity.toFixed(3)})`,
+          filter: "blur(5px)",
         }}
       />
 
-      {/* INTERACTIVE PHYSICS BALL — Click to pop, drag to move with cursor, flick to bounce */}
+      {/* 3D INTERACTIVE PHYSICS BALL — Warm Ceramic/Felt Sphere Lit by the Room */}
       <div
         onPointerDown={handleBallPointerDown}
         onPointerUp={handleBallPointerUp}
-        title="Click, drag, or toss me!"
+        title="Click, drag, or toss me across the rug!"
         className={`absolute z-30 rounded-full touch-none ${
           ball.grabbed ? "cursor-grabbing" : "cursor-grab"
         }`}
@@ -531,26 +473,26 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
           height: `${ball.radius * 2}px`,
           transform: `translate(-50%, -50%) scale(${ball.scaleX.toFixed(3)}, ${ball.scaleY.toFixed(3)}) rotate(${ball.rotation.toFixed(2)}rad)`,
           background:
-            "radial-gradient(circle at 32% 28%, #E5A584 0%, #C87856 54%, #9D563B 100%)",
+            "radial-gradient(circle at 66% 26%, #F3D1B0 0%, #C88B63 36%, #8F5B3D 74%, #573523 100%)",
           boxShadow: ball.grabbed
-            ? "0 14px 26px rgba(68, 42, 26, 0.28), inset -4px -5px 12px rgba(72, 34, 20, 0.26)"
-            : "0 6px 14px rgba(68, 42, 26, 0.22), inset -4px -5px 10px rgba(72, 34, 20, 0.24)",
+            ? "0 18px 30px rgba(34, 22, 14, 0.36), inset -5px -6px 14px rgba(42, 22, 12, 0.42), inset 4px 4px 10px rgba(255, 240, 220, 0.25)"
+            : "0 8px 18px rgba(34, 22, 14, 0.30), inset -5px -6px 12px rgba(42, 22, 12, 0.38), inset 4px 4px 8px rgba(255, 240, 220, 0.22)",
         }}
       >
-        {/* Subtle cozy knit/linen stripe accent so spin is visible */}
+        {/* Subtle spun-yarn seam so physical rotation is visible when rolling */}
         <div
-          className="absolute inset-0 rounded-full opacity-30"
+          className="absolute inset-0 rounded-full opacity-25"
           style={{
             background:
-              "linear-gradient(125deg, transparent 42%, rgba(250, 242, 232, 0.75) 48%, rgba(250, 242, 232, 0.75) 52%, transparent 58%)",
+              "linear-gradient(125deg, transparent 43%, rgba(255, 245, 232, 0.72) 49%, rgba(255, 245, 232, 0.72) 51%, transparent 57%)",
           }}
         />
-        {/* Soft matte specular sheen */}
+        {/* Soft warm lamp specular highlight */}
         <div
-          className="absolute top-[16%] left-[20%] w-[26%] h-[18%] rounded-full"
+          className="absolute top-[14%] right-[18%] w-[24%] h-[16%] rounded-full"
           style={{
-            background: "rgba(255, 248, 238, 0.45)",
-            filter: "blur(2px)",
+            background: "rgba(255, 246, 230, 0.52)",
+            filter: "blur(2.5px)",
           }}
         />
       </div>

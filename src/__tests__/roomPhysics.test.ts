@@ -36,7 +36,7 @@ describe("cozy living room physics", () => {
     const blownRight = stepLeafWind(
       leaves,
       bounds,
-      [{ x: 840, y: 380, vx: 900, vy: 0, radius: 260 }],
+      [{ x: 910, y: 420, vx: 900, vy: 0, radius: 260 }],
       0,
       0.016,
     );
@@ -45,7 +45,7 @@ describe("cozy living room physics", () => {
     const blownLeft = stepLeafWind(
       leaves,
       bounds,
-      [{ x: 840, y: 380, vx: -900, vy: 0, radius: 260 }],
+      [{ x: 910, y: 420, vx: -900, vy: 0, radius: 260 }],
       0,
       0.016,
     );

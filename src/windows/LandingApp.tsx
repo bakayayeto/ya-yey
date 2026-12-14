@@ -182,90 +182,90 @@ export function LandingApp() {
         </button>
       </div>
 
-      {/* Minimalist floating lounge controls anchored cleanly in the lower center */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[7.5%] z-30 flex flex-col items-center px-4">
+      {/* Minimalist slim glassmorphic dock anchored cleanly near the bottom rug so the 3D room & painting shine */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex flex-col items-center px-4">
         <div
-          className="pointer-events-auto flex flex-col items-center text-center px-7 py-5 rounded-3xl shadow-lg max-w-md"
+          className="pointer-events-auto flex flex-wrap items-center justify-center gap-3 sm:gap-4 px-5 py-3 rounded-full shadow-xl"
           style={{
-            backgroundColor: "rgba(250, 246, 239, 0.80)",
-            border: "1px solid rgba(64, 52, 40, 0.13)",
-            backdropFilter: "blur(16px)",
-            WebkitBackdropFilter: "blur(16px)",
-            boxShadow: "0 16px 40px -12px rgba(58, 44, 30, 0.18)",
+            backgroundColor: "rgba(250, 245, 237, 0.78)",
+            border: "1px solid rgba(255, 250, 242, 0.55)",
+            backdropFilter: "blur(18px)",
+            WebkitBackdropFilter: "blur(18px)",
+            boxShadow: "0 14px 36px -8px rgba(28, 20, 12, 0.32)",
           }}
         >
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2.5 pl-1 pr-1 text-left">
             <span
-              className="w-2 h-2 rounded-full"
+              className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{
-                backgroundColor: spotifyRunning ? "#5F8D65" : "#C87856",
+                backgroundColor: spotifyRunning ? "#5A8B61" : "#C88B63",
+                boxShadow: spotifyRunning
+                  ? "0 0 8px rgba(90, 139, 97, 0.55)"
+                  : "0 0 8px rgba(200, 139, 99, 0.45)",
               }}
             />
-            <span
-              className="text-[11px] font-semibold uppercase tracking-[0.18em]"
-              style={{ color: "#76695C" }}
-            >
-              Ya Yey
+            <div className="leading-tight">
+              <div
+                className="text-xs font-bold tracking-tight"
+                style={{ color: "#26211C" }}
+              >
+                Ya Yey
+              </div>
+              <div
+                className="text-[11px] max-w-[230px] truncate"
+                style={{ color: "#5E5348" }}
+              >
+                {statusText}
+              </div>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={launching}
+            onClick={handleOpenSpotify}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:opacity-65"
+            style={{
+              backgroundColor: "#26211C",
+              color: "#FAF6EE",
+              boxShadow: "0 8px 18px -6px rgba(38, 33, 28, 0.5)",
+            }}
+          >
+            <Music2 className="w-4 h-4" />
+            <span>
+              {launching
+                ? "Opening Spotify…"
+                : spotifyRunning
+                  ? "Open Spotify"
+                  : "Open Spotify"}
             </span>
-          </div>
+          </button>
 
-          <h1
-            className="text-lg sm:text-xl font-semibold tracking-tight"
-            style={{ color: "#2B2621" }}
+          <button
+            type="button"
+            onClick={triggerOverlayTransition}
+            title="Go straight to lyrics overlay"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer hover:bg-black/6"
+            style={{ color: "#4E453B" }}
           >
-            Ready for some music?
-          </h1>
-
-          <p
-            className="mt-1 text-xs leading-relaxed"
-            style={{ color: "#685D52" }}
-          >
-            {statusText}
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              disabled={launching}
-              onClick={handleOpenSpotify}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs sm:text-sm font-semibold shadow-sm transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0 cursor-pointer disabled:opacity-65"
-              style={{
-                backgroundColor: "#2B2621",
-                color: "#FAF6EE",
-                boxShadow: "0 8px 20px -6px rgba(43, 38, 33, 0.42)",
-              }}
-            >
-              <Music2 className="w-4 h-4" />
-              <span>
-                {launching
-                  ? "Opening Spotify…"
-                  : spotifyRunning
-                    ? "Open Spotify & Start Lyrics"
-                    : "Open Spotify"}
-              </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={triggerOverlayTransition}
-              className="inline-flex items-center gap-1 px-3.5 py-2 rounded-full text-xs font-medium transition-colors cursor-pointer hover:bg-black/5"
-              style={{ color: "#5C5248" }}
-            >
-              <span>Overlay</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+            <span>Overlay</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
         </div>
-      </div>
 
-      {/* Subtle cozy interactive hint in bottom-left */}
-      <div
-        className={`pointer-events-none fixed bottom-3.5 left-4 z-30 text-[11px] font-medium transition-opacity duration-700 ${
-          showPlayHint ? "opacity-75" : "opacity-0"
-        }`}
-        style={{ color: "#5E5246" }}
-      >
-        Drag or toss the ball · Brush the leaves · Click the lamp · F11 fullscreen
+        {/* Subtle interactive hint underneath */}
+        <div
+          className={`mt-2 px-3 py-0.5 rounded-full text-[11px] font-medium transition-opacity duration-700 ${
+            showPlayHint ? "opacity-90" : "opacity-0"
+          }`}
+          style={{
+            backgroundColor: "rgba(38, 31, 24, 0.45)",
+            color: "#F7F1E7",
+            backdropFilter: "blur(8px)",
+          }}
+        >
+          Drag or toss the ball · Brush the olive leaves · Click the lamp · F11 fullscreen
+        </div>
       </div>
     </div>
   );
