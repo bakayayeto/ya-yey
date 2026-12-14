@@ -18,7 +18,20 @@ export function LandingApp() {
   const [statusText, setStatusText] = useState<string>(
     "Open Spotify to start floating lyrics automatically",
   );
+  const [updateBanner, setUpdateBanner] = useState<string | null>(null);
   const [showPlayHint, setShowPlayHint] = useState(true);
+
+  useEffect(() => {
+    let unlisten: (() => void) | null = null;
+    tauriApi
+      .onUpdateStatus((msg) => setUpdateBanner(msg))
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => {
+      if (unlisten) unlisten();
+    };
+  }, []);
 
   const initialSpotifyOpenRef = useRef<boolean | null>(null);
   const armedTransitionRef = useRef(false);
@@ -215,7 +228,7 @@ export function LandingApp() {
                 className="text-[11px] max-w-[230px] truncate"
                 style={{ color: "#5E5348" }}
               >
-                {statusText}
+                {updateBanner ?? statusText}
               </div>
             </div>
           </div>
