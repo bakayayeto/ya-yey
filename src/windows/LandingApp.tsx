@@ -277,7 +277,7 @@ export function LandingApp() {
             backdropFilter: "blur(8px)",
           }}
         >
-          Drag or toss the ball · Click the lamp · F11 fullscreen
+          Click the lamp to dim · Move cursor for depth · F11 fullscreen
         </div>
       </div>
     </div>
