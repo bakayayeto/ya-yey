@@ -1,193 +1,203 @@
-export interface BallState {
+/**
+ * True 3D living-room floor-plane physics for the interactive ball.
+ * Coordinate system (normalized room space):
+ *  - x: horizontal position across the rug [-1.0 (left) .. +1.0 (right)]
+ *  - y: height above the woven rug [0.0 (on rug) .. +1.2 (air)]
+ *  - z: depth into the living room [0.0 (front rug edge) .. 1.0 (near curved sofa)]
+ */
+export interface Ball3DState {
   x: number;
   y: number;
+  z: number;
   vx: number;
   vy: number;
-  radius: number;
-  rotation: number;
-  scaleX: number;
-  scaleY: number;
+  vz: number;
+  rotX: number;
+  rotZ: number;
+  squashX: number;
+  squashY: number;
   grabbed: boolean;
 }
 
-export interface RoomBounds {
+export interface ProjectedBall {
+  screenX: number;
+  screenY: number;
+  floorScreenY: number;
+  radiusPx: number;
+  depthScale: number;
+  heightNorm: number;
+}
+
+export interface ViewportSize {
   width: number;
   height: number;
-  floorY: number;
 }
 
-export interface LeafState {
-  id: number;
-  angle: number;
-  angularVelocity: number;
-  stiffness: number;
-  damping: number;
-  phase: number;
-  /** Anchor position relative to the room (normalized 0..1) */
-  normX: number;
-  normY: number;
-}
+const GRAVITY_3D = 4.6; // room-units / s^2
+const BOUNCE_RESTITUTION = 0.54;
+const RUG_ROLL_FRICTION = 0.945;
+const AIR_DRAG = 0.992;
 
-const GRAVITY = 1550; // px/s^2
-const RESTITUTION = 0.64;
-const FLOOR_FRICTION = 0.965;
-const AIR_DRAG = 0.996;
+// Perspective floor geometry matching cozy-living-room.jpg's woven jute rug plane
+const RUG_FRONT_Y = 0.92; // bottom foreground rug edge
+const RUG_BACK_Y = 0.755; // rear rug edge near the walnut coffee table & curved sofa
+const RUG_HALF_WIDTH_FRONT = 0.44;
+const RUG_HALF_WIDTH_BACK = 0.29;
 
-export function createInitialBall(bounds: RoomBounds): BallState {
-  const radius = Math.max(22, Math.min(32, bounds.width * 0.028));
+export function createInitialBall3D(): Ball3DState {
   return {
-    x: bounds.width * 0.24,
-    y: bounds.floorY - radius,
+    x: -0.34,
+    y: 0,
+    z: 0.24,
     vx: 0,
     vy: 0,
-    radius,
-    rotation: 0,
-    scaleX: 1,
-    scaleY: 1,
+    vz: 0,
+    rotX: 0,
+    rotZ: 0,
+    squashX: 1,
+    squashY: 1,
     grabbed: false,
   };
 }
 
-export function stepBallPhysics(
-  ball: BallState,
-  bounds: RoomBounds,
-  dtSec: number,
-  cursor?: { x: number; y: number } | null,
-): BallState {
-  const dt = Math.min(0.04, Math.max(0.001, dtSec));
-  let { x, y, vx, vy, radius, rotation, scaleX, scaleY, grabbed } = ball;
+/**
+ * Project a 3D living-room coordinate `(x, y, z)` onto viewport pixels with
+ * realistic camera foreshortening (ball gets smaller and higher as it rolls toward the sofa).
+ */
+export function projectBall3D(
+  ball: Ball3DState,
+  viewport: ViewportSize,
+): ProjectedBall {
+  const z = Math.max(0, Math.min(1, ball.z));
+  // Non-linear perspective depth curve matching an eye-level ~35mm interior lens
+  const depthScale = 1 / (1 + z * 0.72);
+  const floorNormY = RUG_BACK_Y + (RUG_FRONT_Y - RUG_BACK_Y) * ((depthScale - 1 / 1.72) / (1 - 1 / 1.72));
+  const halfWidth = RUG_HALF_WIDTH_BACK + (RUG_HALF_WIDTH_FRONT - RUG_HALF_WIDTH_BACK) * ((depthScale - 1 / 1.72) / (1 - 1 / 1.72));
 
-  // Gently relax squash-and-stretch back toward 1.0
-  scaleX += (1 - scaleX) * Math.min(1, dt * 14);
-  scaleY += (1 - scaleY) * Math.min(1, dt * 14);
+  const baseRadius = Math.max(18, Math.min(34, viewport.width * 0.025));
+  const radiusPx = baseRadius * depthScale;
 
-  if (grabbed && cursor) {
-    // Tactile spring follow toward cursor while held
-    const dx = cursor.x - x;
-    const dy = cursor.y - y;
-    vx = dx * 18;
-    vy = dy * 18;
-    x += vx * dt;
-    y += vy * dt;
-    rotation += (vx * dt) / Math.max(12, radius);
-  } else {
-    vy += GRAVITY * dt;
-    vx *= AIR_DRAG;
-    vy *= AIR_DRAG;
-    x += vx * dt;
-    y += vy * dt;
-    rotation += (vx * dt) / Math.max(12, radius);
-  }
+  const floorScreenY = floorNormY * viewport.height;
+  const screenX = (0.5 + ball.x * halfWidth) * viewport.width;
+  const liftPx = ball.y * viewport.height * 0.36 * depthScale;
+  const screenY = floorScreenY - radiusPx - liftPx;
 
-  // Soft wall collisions
-  const minX = radius + 16;
-  const maxX = Math.max(minX, bounds.width - radius - 16);
-  const minY = radius + 16;
-  const maxY = Math.max(minY, bounds.floorY - radius);
-
-  if (x < minX) {
-    x = minX;
-    if (!grabbed) {
-      vx = Math.abs(vx) * RESTITUTION;
-      scaleX = 0.88;
-      scaleY = 1.12;
-    }
-  } else if (x > maxX) {
-    x = maxX;
-    if (!grabbed) {
-      vx = -Math.abs(vx) * RESTITUTION;
-      scaleX = 0.88;
-      scaleY = 1.12;
-    }
-  }
-
-  if (y < minY) {
-    y = minY;
-    if (!grabbed) {
-      vy = Math.abs(vy) * RESTITUTION;
-    }
-  } else if (y > maxY) {
-    y = maxY;
-    if (!grabbed) {
-      if (Math.abs(vy) > 95) {
-        const impact = Math.min(0.24, Math.abs(vy) / 2400);
-        scaleX = 1 + impact;
-        scaleY = 1 - impact;
-        vy = -Math.abs(vy) * RESTITUTION;
-      } else {
-        vy = 0;
-        vx *= FLOOR_FRICTION;
-        if (Math.abs(vx) < 4) vx = 0;
-      }
-    }
-  }
-
-  return { x, y, vx, vy, radius, rotation, scaleX, scaleY, grabbed };
-}
-
-export function createInitialLeaves(): LeafState[] {
-  return [
-    // Right foreground stoneware olive planter branches
-    { id: 0, angle: 0, angularVelocity: 0, stiffness: 26, damping: 3.9, phase: 0.0, normX: 0.86, normY: 0.78 },
-    { id: 1, angle: 0, angularVelocity: 0, stiffness: 22, damping: 3.5, phase: 0.8, normX: 0.89, normY: 0.70 },
-    { id: 2, angle: 0, angularVelocity: 0, stiffness: 29, damping: 4.2, phase: 1.6, normX: 0.92, normY: 0.65 },
-    { id: 3, angle: 0, angularVelocity: 0, stiffness: 20, damping: 3.3, phase: 2.4, normX: 0.94, normY: 0.73 },
-    { id: 4, angle: 0, angularVelocity: 0, stiffness: 25, damping: 3.8, phase: 3.2, normX: 0.96, normY: 0.80 },
-    // Left foreground trailing olive sprigs near curtain daylight
-    { id: 5, angle: 0, angularVelocity: 0, stiffness: 23, damping: 3.6, phase: 1.2, normX: 0.07, normY: 0.78 },
-    { id: 6, angle: 0, angularVelocity: 0, stiffness: 19, damping: 3.2, phase: 2.7, normX: 0.11, normY: 0.72 },
-    { id: 7, angle: 0, angularVelocity: 0, stiffness: 27, damping: 4.0, phase: 4.1, normX: 0.05, normY: 0.66 },
-  ];
-}
-
-export interface WindSource {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  radius: number;
+  return {
+    screenX,
+    screenY,
+    floorScreenY,
+    radiusPx,
+    depthScale,
+    heightNorm: ball.y,
+  };
 }
 
 /**
- * Step damped harmonic spring physics for each botanical leaf under cursor-driven wind.
- * Sweeping the cursor left bends leaves left; sweeping right rustles them right.
+ * Unproject a screen cursor position onto the 3D living room rug plane `(x, z)`
+ * plus subtle height lift when dragging upward above the sofa line.
  */
-export function stepLeafWind(
-  leaves: LeafState[],
-  bounds: { width: number; height: number },
-  windSources: WindSource[],
-  timeSec: number,
+export function screenToRoom3D(
+  screenX: number,
+  screenY: number,
+  viewport: ViewportSize,
+): { x: number; y: number; z: number } {
+  const normY = screenY / Math.max(1, viewport.height);
+  const clampedFloorNormY = Math.max(RUG_BACK_Y, Math.min(RUG_FRONT_Y, normY));
+  const t = (clampedFloorNormY - RUG_BACK_Y) / (RUG_FRONT_Y - RUG_BACK_Y); // 0 = back, 1 = front
+
+  const minScale = 1 / 1.72;
+  const depthScale = minScale + t * (1 - minScale);
+  const z = Math.max(0, Math.min(1, (1 / depthScale - 1) / 0.72));
+
+  const halfWidth = RUG_HALF_WIDTH_BACK + (RUG_HALF_WIDTH_FRONT - RUG_HALF_WIDTH_BACK) * t;
+  const normX = screenX / Math.max(1, viewport.width) - 0.5;
+  const x = Math.max(-1, Math.min(1, normX / Math.max(0.05, halfWidth)));
+
+  // Lifting cursor above the back rug horizon lifts the ball naturally into the air
+  const aboveRug = Math.max(0, RUG_BACK_Y - normY);
+  const y = Math.min(0.95, 0.06 + aboveRug * 2.1);
+
+  return { x, y, z };
+}
+
+export function stepBall3D(
+  ball: Ball3DState,
   dtSec: number,
-): LeafState[] {
+  target?: { x: number; y: number; z: number } | null,
+): Ball3DState {
   const dt = Math.min(0.04, Math.max(0.001, dtSec));
+  let { x, y, z, vx, vy, vz, rotX, rotZ, squashX, squashY, grabbed } = ball;
 
-  return leaves.map((leaf) => {
-    const lx = leaf.normX * bounds.width;
-    const ly = leaf.normY * bounds.height;
+  squashX += (1 - squashX) * Math.min(1, dt * 15);
+  squashY += (1 - squashY) * Math.min(1, dt * 15);
 
-    let windTorque = Math.sin(timeSec * 1.15 + leaf.phase) * 0.9;
+  if (grabbed && target) {
+    vx = (target.x - x) * 14;
+    vy = (target.y - y) * 14;
+    vz = (target.z - z) * 14;
+    x += vx * dt;
+    y += vy * dt;
+    z += vz * dt;
+  } else {
+    vy -= GRAVITY_3D * dt;
+    vx *= AIR_DRAG;
+    vz *= AIR_DRAG;
+    x += vx * dt;
+    y += vy * dt;
+    z += vz * dt;
+  }
 
-    for (const src of windSources) {
-      const dx = lx - src.x;
-      const dy = ly - src.y;
-      const dist = Math.hypot(dx, dy);
-      if (dist < src.radius) {
-        const proximity = 1 - dist / src.radius;
-        const falloff = proximity * proximity;
-        // Horizontal cursor sweep acts directly like a gust of wind pushing the leaf
-        const gust = (src.vx * 0.085 + src.vy * 0.012) * falloff;
-        windTorque += Math.max(-180, Math.min(180, gust));
+  // Rolling rotation proportional to ground motion
+  rotZ += vx * dt * 3.8;
+  rotX += vz * dt * 3.8;
+
+  // Soft 3D rug boundaries (front/back depth & left/right edges)
+  if (x < -1) {
+    x = -1;
+    if (!grabbed) {
+      vx = Math.abs(vx) * BOUNCE_RESTITUTION;
+      squashX = 0.9;
+      squashY = 1.1;
+    }
+  } else if (x > 1) {
+    x = 1;
+    if (!grabbed) {
+      vx = -Math.abs(vx) * BOUNCE_RESTITUTION;
+      squashX = 0.9;
+      squashY = 1.1;
+    }
+  }
+
+  // Soft collision against curved sofa / coffee table base (z = 1) & foreground edge (z = 0)
+  if (z < 0) {
+    z = 0;
+    if (!grabbed) vz = Math.abs(vz) * BOUNCE_RESTITUTION;
+  } else if (z > 1) {
+    z = 1;
+    if (!grabbed) vz = -Math.abs(vz) * BOUNCE_RESTITUTION;
+  }
+
+  // Woven rug floor contact & bounce
+  if (y <= 0) {
+    y = 0;
+    if (!grabbed) {
+      if (vy < -0.45) {
+        const impact = Math.min(0.2, Math.abs(vy) * 0.065);
+        squashX = 1 + impact;
+        squashY = 1 - impact;
+        vy = Math.abs(vy) * BOUNCE_RESTITUTION;
+      } else {
+        vy = 0;
+        vx *= RUG_ROLL_FRICTION;
+        vz *= RUG_ROLL_FRICTION;
+        if (Math.abs(vx) < 0.015) vx = 0;
+        if (Math.abs(vz) < 0.015) vz = 0;
       }
     }
+  } else if (y > 1.25) {
+    y = 1.25;
+    if (!grabbed) vy = -Math.abs(vy) * 0.4;
+  }
 
-    const springAccel = -leaf.stiffness * leaf.angle - leaf.damping * leaf.angularVelocity + windTorque;
-    const nextVel = Math.max(-240, Math.min(240, leaf.angularVelocity + springAccel * dt));
-    const nextAngle = Math.max(-34, Math.min(34, leaf.angle + nextVel * dt));
-
-    return {
-      ...leaf,
-      angle: nextAngle,
-      angularVelocity: nextVel,
-    };
-  });
+  return { x, y, z, vx, vy, vz, rotX, rotZ, squashX, squashY, grabbed };
 }

@@ -1,54 +1,40 @@
 import { describe, expect, it } from "vitest";
 import {
-  createInitialBall,
-  createInitialLeaves,
-  stepBallPhysics,
-  stepLeafWind,
+  createInitialBall3D,
+  projectBall3D,
+  screenToRoom3D,
+  stepBall3D,
 } from "../lib/roomPhysics";
 
-describe("cozy living room physics", () => {
-  it("moves the grabbed ball smoothly toward the cursor", () => {
-    const bounds = { width: 980, height: 640, floorY: 560 };
-    const ball = { ...createInitialBall(bounds), grabbed: true };
-    const next = stepBallPhysics(ball, bounds, 0.016, { x: 600, y: 240 });
-    expect(next.x).toBeGreaterThan(ball.x);
-    expect(next.y).toBeLessThan(ball.y);
+describe("3D living room floor-plane physics", () => {
+  const viewport = { width: 1200, height: 720 };
+
+  it("shrinks and rises along the perspective floor as depth z increases toward the sofa", () => {
+    const front = projectBall3D({ ...createInitialBall3D(), z: 0.05 }, viewport);
+    const back = projectBall3D({ ...createInitialBall3D(), z: 0.95 }, viewport);
+    expect(back.radiusPx).toBeLessThan(front.radiusPx);
+    expect(back.floorScreenY).toBeLessThan(front.floorScreenY);
   });
 
-  it("bounces the released ball off the floor with squash deformation", () => {
-    const bounds = { width: 980, height: 640, floorY: 560 };
+  it("moves a grabbed ball smoothly toward the 3D rug target", () => {
+    const start = { ...createInitialBall3D(), grabbed: true };
+    const target = screenToRoom3D(860, 560, viewport);
+    const next = stepBall3D(start, 0.016, target);
+    expect(next.x).toBeGreaterThan(start.x);
+    expect(next.z).toBeGreaterThan(start.z);
+  });
+
+  it("bounces a falling ball off the woven rug with realistic squash deformation", () => {
     const falling = {
-      ...createInitialBall(bounds),
-      y: bounds.floorY - 26,
-      vy: 600,
+      ...createInitialBall3D(),
+      y: 0.01,
+      vy: -2.2,
       grabbed: false,
     };
-    const next = stepBallPhysics(falling, bounds, 0.016, null);
-    expect(next.vy).toBeLessThan(0);
-    expect(next.scaleX).toBeGreaterThan(1);
-    expect(next.scaleY).toBeLessThan(1);
-  });
-
-  it("bends potted plant leaves in the direction of horizontal cursor wind", () => {
-    const bounds = { width: 1000, height: 640 };
-    const leaves = createInitialLeaves();
-
-    const blownRight = stepLeafWind(
-      leaves,
-      bounds,
-      [{ x: 910, y: 420, vx: 900, vy: 0, radius: 260 }],
-      0,
-      0.016,
-    );
-    expect(blownRight[2].angularVelocity).toBeGreaterThan(0);
-
-    const blownLeft = stepLeafWind(
-      leaves,
-      bounds,
-      [{ x: 910, y: 420, vx: -900, vy: 0, radius: 260 }],
-      0,
-      0.016,
-    );
-    expect(blownLeft[2].angularVelocity).toBeLessThan(0);
+    const next = stepBall3D(falling, 0.016, null);
+    expect(next.y).toBe(0);
+    expect(next.vy).toBeGreaterThan(0);
+    expect(next.squashX).toBeGreaterThan(1);
+    expect(next.squashY).toBeLessThan(1);
   });
 });

@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import livingRoomUrl from "../assets/cozy-living-room.jpg";
 import {
-  createInitialBall,
-  stepBallPhysics,
-  type BallState,
+  createInitialBall3D,
+  projectBall3D,
+  screenToRoom3D,
+  stepBall3D,
+  type Ball3DState,
 } from "../lib/roomPhysics";
 
 interface CozyLivingRoomProps {
@@ -23,20 +25,14 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [lampOn, setLampOn] = useState(true);
   const [cameraTilt, setCameraTilt] = useState({ rx: 0, ry: 0, tx: 0, ty: 0 });
-  const [ball, setBall] = useState<BallState>(() =>
-    createInitialBall({ width: 980, height: 640, floorY: 575 }),
-  );
+  const [viewport, setViewport] = useState({ width: 980, height: 640 });
+  const [ball, setBall] = useState<Ball3DState>(createInitialBall3D);
 
-  const boundsRef = useRef({ width: 980, height: 640, floorY: 575 });
-  const ballRef = useRef<BallState>(ball);
-  const cursorRef = useRef<{ x: number; y: number; vx: number; vy: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    vx: 0,
-    vy: 0,
-    active: false,
-  });
-  const grabClickStartRef = useRef<{ x: number; y: number; time: number } | null>(null);
+  const viewportRef = useRef({ width: 980, height: 640 });
+  const ballRef = useRef<Ball3DState>(ball);
+  const target3DRef = useRef<{ x: number; y: number; z: number } | null>(null);
+  const dragHistoryRef = useRef<Array<{ x: number; z: number; t: number }>>([]);
+  const grabStartRef = useRef<{ sx: number; sy: number; t: number } | null>(null);
   const interactedRef = useRef(false);
 
   const markInteracted = () => {
@@ -51,19 +47,12 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       const el = containerRef.current;
       if (!el) return;
       const rect = el.getBoundingClientRect();
-      const width = Math.max(320, rect.width);
-      const height = Math.max(300, rect.height);
-      const floorY = height * 0.90;
-      boundsRef.current = { width, height, floorY };
-
-      const b = ballRef.current;
-      const newRadius = Math.max(22, Math.min(34, width * 0.027));
-      ballRef.current = {
-        ...b,
-        radius: newRadius,
-        x: Math.min(width - newRadius - 16, Math.max(newRadius + 16, b.x)),
-        y: Math.min(floorY - newRadius, b.y),
+      const next = {
+        width: Math.max(320, rect.width),
+        height: Math.max(300, rect.height),
       };
+      viewportRef.current = next;
+      setViewport(next);
     };
 
     updateSize();
@@ -79,18 +68,7 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       const dt = Math.min(0.04, (now - lastTime) / 1000);
       lastTime = now;
 
-      const bounds = boundsRef.current;
-      const cur = cursorRef.current;
-
-      cur.vx *= 0.84;
-      cur.vy *= 0.84;
-
-      const nextBall = stepBallPhysics(
-        ballRef.current,
-        bounds,
-        dt,
-        cur.active ? { x: cur.x, y: cur.y } : null,
-      );
+      const nextBall = stepBall3D(ballRef.current, dt, target3DRef.current);
       ballRef.current = nextBall;
       setBall(nextBall);
 
@@ -104,30 +82,26 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
 
-    const prev = cursorRef.current;
-    const dx = prev.active ? x - prev.x : 0;
-    const dy = prev.active ? y - prev.y : 0;
-
-    cursorRef.current = {
-      x,
-      y,
-      vx: Math.max(-2400, Math.min(2400, dx * 52)),
-      vy: Math.max(-2400, Math.min(2400, dy * 52)),
-      active: true,
-    };
-
-    // Smooth 3D camera parallax depth across the photorealistic room
-    const nx = (x / Math.max(1, rect.width) - 0.5) * 2;
-    const ny = (y / Math.max(1, rect.height) - 0.5) * 2;
+    const nx = (sx / Math.max(1, rect.width) - 0.5) * 2;
+    const ny = (sy / Math.max(1, rect.height) - 0.5) * 2;
     setCameraTilt({
       rx: -ny * 1.4,
       ry: nx * 1.8,
       tx: -nx * 14,
       ty: -ny * 9,
     });
+
+    if (ballRef.current.grabbed) {
+      const pt = screenToRoom3D(sx, sy, viewportRef.current);
+      target3DRef.current = pt;
+      const now = performance.now();
+      const hist = dragHistoryRef.current;
+      hist.push({ x: pt.x, z: pt.z, t: now });
+      if (hist.length > 6) hist.shift();
+    }
   };
 
   const handleBallPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -135,17 +109,19 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
     markInteracted();
     const rect = containerRef.current?.getBoundingClientRect();
     if (!rect) return;
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
 
     e.currentTarget.setPointerCapture(e.pointerId);
-    cursorRef.current = { ...cursorRef.current, x, y, active: true };
-    grabClickStartRef.current = { x, y, time: performance.now() };
+    const pt = screenToRoom3D(sx, sy, viewportRef.current);
+    target3DRef.current = { x: pt.x, y: Math.max(0.08, pt.y), z: pt.z };
+    dragHistoryRef.current = [{ x: pt.x, z: pt.z, t: performance.now() }];
+    grabStartRef.current = { sx, sy, t: performance.now() };
     ballRef.current = {
       ...ballRef.current,
       grabbed: true,
-      scaleX: 1.07,
-      scaleY: 0.93,
+      squashX: 1.06,
+      squashY: 0.94,
     };
   };
 
@@ -158,51 +134,78 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       // Safe no-op
     }
 
-    const start = grabClickStartRef.current;
-    const elapsed = start ? performance.now() - start.time : 999;
-    const cur = cursorRef.current;
-    const moved = start ? Math.hypot(cur.x - start.x, cur.y - start.y) : 999;
+    const rect = containerRef.current?.getBoundingClientRect();
+    const sx = rect ? e.clientX - rect.left : 0;
+    const sy = rect ? e.clientY - rect.top : 0;
+    const start = grabStartRef.current;
+    const elapsed = start ? performance.now() - start.t : 999;
+    const movedPx = start ? Math.hypot(sx - start.sx, sy - start.sy) : 999;
 
-    if (elapsed < 220 && moved < 14) {
+    if (elapsed < 220 && movedPx < 14) {
+      // Gentle playful hop straight up in 3D space
       ballRef.current = {
         ...ballRef.current,
         grabbed: false,
-        vx: (Math.random() - 0.5) * 380,
-        vy: -700,
-        scaleX: 0.88,
-        scaleY: 1.16,
+        vx: (Math.random() - 0.5) * 0.9,
+        vy: 1.9,
+        vz: (Math.random() - 0.5) * 0.5,
+        squashX: 0.9,
+        squashY: 1.14,
       };
     } else {
+      // Compute natural 3D toss velocity across the rug (left/right & depth)
+      const hist = dragHistoryRef.current;
+      let vx = 0;
+      let vz = 0;
+      if (hist.length >= 2) {
+        const first = hist[0];
+        const last = hist[hist.length - 1];
+        const dt = Math.max(0.016, (last.t - first.t) / 1000);
+        vx = Math.max(-3.2, Math.min(3.2, ((last.x - first.x) / dt) * 0.55));
+        vz = Math.max(-2.6, Math.min(2.6, ((last.z - first.z) / dt) * 0.55));
+      }
       ballRef.current = {
         ...ballRef.current,
         grabbed: false,
-        vx: Math.max(-1400, Math.min(1400, cur.vx * 0.68)),
-        vy: Math.max(-1250, Math.min(1000, cur.vy * 0.68)),
+        vx,
+        vy: Math.max(0.3, ballRef.current.y * 0.8),
+        vz,
       };
     }
-    grabClickStartRef.current = null;
+
+    target3DRef.current = null;
+    grabStartRef.current = null;
+    dragHistoryRef.current = [];
   };
 
-  const bounds = boundsRef.current;
-  const heightAboveFloor = Math.max(0, bounds.floorY - ball.radius - ball.y);
-  const shadowScale = Math.max(0.32, 1 - heightAboveFloor / 360);
-  const shadowOpacity = Math.max(0.1, 0.38 * shadowScale);
+  const proj = projectBall3D(ball, viewport);
+  const aoOpacity = Math.max(0.06, (0.48 - proj.heightNorm * 0.38) * (lampOn ? 1 : 0.72));
+  const castShadowScale = Math.max(0.45, 1 - proj.heightNorm * 0.55);
+  // Directional cast shadow stretches subtly away from the right-hand standing floor lamp
+  const castOffsetX = -(proj.radiusPx * 0.42 + proj.heightNorm * 28);
+  // Subtle lighting shift: warmer & brighter near the right-side lamp, softer deeper in room
+  const ballBrightness = (lampOn ? 1.0 : 0.74) * (0.9 + (ball.x + 1) * 0.06) * (1 - ball.z * 0.08);
+  const highlightX = Math.round(68 - ball.x * 10);
+  // Depth-matched parallax so the ball stays physically planted ON the 3D rug
+  const depthParallaxMul = 1.0 + (1 - ball.z) * 0.22;
+  const ballParallaxX = cameraTilt.tx * depthParallaxMul;
+  const ballParallaxY = cameraTilt.ty * depthParallaxMul;
 
   return (
     <div
       ref={containerRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={() => {
-        cursorRef.current.active = false;
         setCameraTilt({ rx: 0, ry: 0, tx: 0, ty: 0 });
         if (ballRef.current.grabbed) {
           ballRef.current = { ...ballRef.current, grabbed: false };
+          target3DRef.current = null;
         }
       }}
       className="relative w-full h-full overflow-hidden select-none bg-[#231E19]"
       style={{ perspective: "1400px" }}
     >
-      {/* PHOTOREALISTIC 3D LIVING ROOM LAYER WITH GENTLE CAMERA PARALLAX */}
+      {/* PHOTOREALISTIC 3D LIVING ROOM SPACE */}
       <div
         className="absolute inset-0 transition-transform duration-300 ease-out will-change-transform"
         style={{
@@ -271,55 +274,112 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
         ))}
       </div>
 
-      {/* 3D INTERACTIVE PHYSICS BALL — Ambient Occlusion Rug Shadow */}
+      {/* 3D FLOOR-PLANE BALL — Soft Directional Cast Shadow on the Woven Rug */}
       <div
         className="pointer-events-none absolute z-20 rounded-full"
         style={{
-          left: `${ball.x}px`,
-          top: `${bounds.floorY + 2}px`,
-          width: `${ball.radius * 2.3 * shadowScale}px`,
-          height: `${Math.max(9, ball.radius * 0.44 * shadowScale)}px`,
+          left: `${proj.screenX + ballParallaxX + castOffsetX}px`,
+          top: `${proj.floorScreenY + ballParallaxY + 1}px`,
+          width: `${proj.radiusPx * 2.55 * castShadowScale}px`,
+          height: `${Math.max(7, proj.radiusPx * 0.42 * castShadowScale)}px`,
           transform: "translate(-50%, -50%)",
-          backgroundColor: `rgba(34, 24, 16, ${shadowOpacity.toFixed(3)})`,
-          filter: "blur(5px)",
+          background:
+            "radial-gradient(ellipse at center, rgba(36, 26, 18, 0.42) 0%, rgba(36, 26, 18, 0.16) 52%, rgba(36, 26, 18, 0) 100%)",
+          opacity: lampOn ? 0.9 : 0.55,
+          filter: `blur(${(3 + proj.heightNorm * 9).toFixed(1)}px)`,
         }}
       />
 
-      {/* 3D INTERACTIVE PHYSICS BALL — Warm Ceramic/Felt Sphere Lit by the Room */}
+      {/* 3D FLOOR-PLANE BALL — Tight Ambient Occlusion Contact Shadow on Rug Fibers */}
+      <div
+        className="pointer-events-none absolute z-20 rounded-full"
+        style={{
+          left: `${proj.screenX + ballParallaxX}px`,
+          top: `${proj.floorScreenY + ballParallaxY}px`,
+          width: `${proj.radiusPx * 1.45 * castShadowScale}px`,
+          height: `${Math.max(4, proj.radiusPx * 0.24 * castShadowScale)}px`,
+          transform: "translate(-50%, -50%)",
+          backgroundColor: `rgba(26, 18, 12, ${aoOpacity.toFixed(3)})`,
+          filter: `blur(${(1.8 + proj.heightNorm * 6).toFixed(1)}px)`,
+        }}
+      />
+
+      {/* 3D FLOOR-PLANE BALL — Matte Woven Bouclé / Warm Leather Sphere Inside the 3D Room */}
       <div
         onPointerDown={handleBallPointerDown}
         onPointerUp={handleBallPointerUp}
-        title="Click, drag, or toss me across the rug!"
-        className={`absolute z-30 rounded-full touch-none ${
+        title="Click to bounce, drag deeper or closer on the rug!"
+        className={`absolute z-25 rounded-full touch-none overflow-hidden ${
           ball.grabbed ? "cursor-grabbing" : "cursor-grab"
         }`}
         style={{
-          left: `${ball.x}px`,
-          top: `${ball.y}px`,
-          width: `${ball.radius * 2}px`,
-          height: `${ball.radius * 2}px`,
-          transform: `translate(-50%, -50%) scale(${ball.scaleX.toFixed(3)}, ${ball.scaleY.toFixed(3)}) rotate(${ball.rotation.toFixed(2)}rad)`,
-          background:
-            "radial-gradient(circle at 66% 26%, #F3D1B0 0%, #C88B63 36%, #8F5B3D 74%, #573523 100%)",
-          boxShadow: ball.grabbed
-            ? "0 18px 30px rgba(34, 22, 14, 0.36), inset -5px -6px 14px rgba(42, 22, 12, 0.42), inset 4px 4px 10px rgba(255, 240, 220, 0.25)"
-            : "0 8px 18px rgba(34, 22, 14, 0.30), inset -5px -6px 12px rgba(42, 22, 12, 0.38), inset 4px 4px 8px rgba(255, 240, 220, 0.22)",
+          left: `${proj.screenX + ballParallaxX}px`,
+          top: `${proj.screenY + ballParallaxY}px`,
+          width: `${proj.radiusPx * 2}px`,
+          height: `${proj.radiusPx * 2}px`,
+          transform: `translate(-50%, -50%) scale(${ball.squashX.toFixed(3)}, ${ball.squashY.toFixed(3)})`,
+          filter: `brightness(${ballBrightness.toFixed(3)})`,
+          // Realistic warm suede/stoneware palette harmonized directly with the living room's walnut & taupe pillows
+          background: `radial-gradient(circle at ${highlightX}% 28%, #E4CCB2 0%, #B79474 32%, #7D5E44 70%, #443122 100%)`,
+          boxShadow: [
+            // Soft warm floor bounce light on the lower hemisphere from the cream rug
+            "inset 0 -6px 12px rgba(235, 222, 204, 0.24)",
+            // Subtle cool daylight rim on the left side from the sheer curtains
+            "inset 5px 1px 10px rgba(226, 236, 245, 0.22)",
+            // Deep side core shadow opposite the floor lamp
+            "inset -6px -5px 14px rgba(32, 22, 14, 0.45)",
+          ].join(", "),
         }}
       >
-        {/* Subtle spun-yarn seam so physical rotation is visible when rolling */}
-        <div
-          className="absolute inset-0 rounded-full opacity-25"
+        {/* Subtle stitched suede/linen panels that visibly rotate in 3D as the ball rolls */}
+        <svg
+          viewBox="0 0 100 100"
+          className="w-full h-full pointer-events-none opacity-35"
           style={{
-            background:
-              "linear-gradient(125deg, transparent 43%, rgba(255, 245, 232, 0.72) 49%, rgba(255, 245, 232, 0.72) 51%, transparent 57%)",
+            transform: `rotate(${ball.rotZ.toFixed(2)}rad)`,
           }}
-        />
-        {/* Soft warm lamp specular highlight */}
+        >
+          <defs>
+            <filter id="wovenGrain">
+              <feTurbulence
+                type="fractalNoise"
+                baseFrequency="0.85"
+                numOctaves="2"
+                stitchTiles="stitch"
+              />
+              <feColorMatrix type="saturate" values="0" />
+            </filter>
+          </defs>
+          {/* Matte tactile suede/bouclé micro-grain */}
+          <rect
+            width="100"
+            height="100"
+            filter="url(#wovenGrain)"
+            opacity="0.32"
+          />
+          {/* Curved stitched seam arcs */}
+          <path
+            d={`M -10 ${(50 + Math.sin(ball.rotX) * 24).toFixed(1)} Q 50 ${(18 + Math.cos(ball.rotX) * 20).toFixed(1)} 110 ${(50 - Math.sin(ball.rotX) * 24).toFixed(1)}`}
+            stroke="rgba(52, 36, 24, 0.45)"
+            strokeWidth="1.6"
+            fill="none"
+          />
+          <path
+            d={`M ${(50 + Math.cos(ball.rotX) * 22).toFixed(1)} -10 Q ${(22 + Math.sin(ball.rotX) * 18).toFixed(1)} 50 ${(50 - Math.cos(ball.rotX) * 22).toFixed(1)} 110`}
+            stroke="rgba(246, 235, 220, 0.35)"
+            strokeWidth="1.3"
+            fill="none"
+          />
+        </svg>
+
+        {/* Soft diffused warm lamp reflection (no plastic glossy glare) */}
         <div
-          className="absolute top-[14%] right-[18%] w-[24%] h-[16%] rounded-full"
+          className="pointer-events-none absolute top-[15%] right-[19%] w-[28%] h-[20%] rounded-full"
           style={{
-            background: "rgba(255, 246, 230, 0.52)",
-            filter: "blur(2.5px)",
+            background: lampOn
+              ? "rgba(255, 241, 218, 0.34)"
+              : "rgba(235, 238, 242, 0.16)",
+            filter: "blur(4px)",
           }}
         />
       </div>
