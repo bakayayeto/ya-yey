@@ -1,6 +1,6 @@
 [package]
 name = "ya-yey"
-version = "0.1.4"
+version = "0.1.5"
 description = "Ya Yey — Ultra-lightweight live Spotify lyrics overlay for Windows"
 authors = ["bakayayeto"]
 license = "MIT"

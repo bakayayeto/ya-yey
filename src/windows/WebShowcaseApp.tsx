@@ -313,7 +313,7 @@ export function WebShowcaseApp() {
             backdropFilter: "blur(8px)",
           }}
         >
-          Drag or toss the ball · Brush the olive leaves · Click the lamp · F11 fullscreen
+          Drag or toss the ball · Click the lamp · F11 fullscreen
         </div>
       </div>
     </div>

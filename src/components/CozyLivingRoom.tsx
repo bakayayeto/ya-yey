@@ -2,42 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import livingRoomUrl from "../assets/cozy-living-room.jpg";
 import {
   createInitialBall,
-  createInitialLeaves,
   stepBallPhysics,
-  stepLeafWind,
   type BallState,
-  type LeafState,
-  type WindSource,
 } from "../lib/roomPhysics";
 
 interface CozyLivingRoomProps {
   onFirstInteract?: () => void;
 }
-
-interface BranchSpec {
-  leafIndex: number;
-  baseX: number;
-  baseY: number;
-  baseRot: number;
-  len: number;
-  colorDark: string;
-  colorLight: string;
-  pairs: number;
-}
-
-const RIGHT_OLIVE_BRANCHES: BranchSpec[] = [
-  { leafIndex: 0, baseX: 92, baseY: 196, baseRot: -48, len: 118, colorDark: "#4B5942", colorLight: "#6E7F61", pairs: 4 },
-  { leafIndex: 1, baseX: 106, baseY: 188, baseRot: -24, len: 146, colorDark: "#3F4C37", colorLight: "#627356", pairs: 5 },
-  { leafIndex: 2, baseX: 120, baseY: 184, baseRot: -4, len: 162, colorDark: "#536249", colorLight: "#788B6A", pairs: 5 },
-  { leafIndex: 3, baseX: 134, baseY: 188, baseRot: 18, len: 140, colorDark: "#43503A", colorLight: "#687A5C", pairs: 4 },
-  { leafIndex: 4, baseX: 146, baseY: 196, baseRot: 40, len: 112, colorDark: "#59684E", colorLight: "#7F9171", pairs: 4 },
-];
-
-const LEFT_OLIVE_SPRIGS: BranchSpec[] = [
-  { leafIndex: 5, baseX: 46, baseY: 198, baseRot: 12, len: 122, colorDark: "#4C5A43", colorLight: "#748667", pairs: 4 },
-  { leafIndex: 6, baseX: 60, baseY: 194, baseRot: 32, len: 142, colorDark: "#59684F", colorLight: "#829475", pairs: 5 },
-  { leafIndex: 7, baseX: 34, baseY: 196, baseRot: -10, len: 134, colorDark: "#3F4C38", colorLight: "#66785B", pairs: 4 },
-];
 
 const DUST_MOTES = [
   { left: "14%", top: "24%", size: 3, delay: "0s", dur: "11s" },
@@ -48,58 +19,6 @@ const DUST_MOTES = [
   { left: "78%", top: "44%", size: 3, delay: "0.7s", dur: "12s" },
 ];
 
-function OliveBranch({
-  spec,
-  windAngle,
-}: {
-  spec: BranchSpec;
-  windAngle: number;
-}) {
-  const totalRot = spec.baseRot + windAngle;
-  const leafNodes = [];
-  for (let i = 1; i <= spec.pairs; i++) {
-    const t = i / (spec.pairs + 0.6);
-    const y = -spec.len * t;
-    const leafLen = 22 + (1 - Math.abs(t - 0.55)) * 12;
-    const leafW = 7.5 + (1 - t) * 2.5;
-    leafNodes.push(
-      <g key={`l-${i}`} transform={`translate(0, ${y.toFixed(1)}) rotate(-44)`}>
-        <path
-          d={`M 0 0 C ${-leafW} ${-leafLen * 0.35}, ${-leafW * 0.7} ${-leafLen * 0.85}, 0 ${-leafLen} C ${leafW * 0.7} ${-leafLen * 0.85}, ${leafW} ${-leafLen * 0.35}, 0 0 Z`}
-          fill={i % 2 === 0 ? spec.colorLight : spec.colorDark}
-        />
-      </g>,
-      <g key={`r-${i}`} transform={`translate(0, ${(y + 6).toFixed(1)}) rotate(44)`}>
-        <path
-          d={`M 0 0 C ${-leafW} ${-leafLen * 0.35}, ${-leafW * 0.7} ${-leafLen * 0.85}, 0 ${-leafLen} C ${leafW * 0.7} ${-leafLen * 0.85}, ${leafW} ${-leafLen * 0.35}, 0 0 Z`}
-          fill={i % 2 === 0 ? spec.colorDark : spec.colorLight}
-        />
-      </g>,
-    );
-  }
-
-  return (
-    <g
-      transform={`translate(${spec.baseX}, ${spec.baseY}) rotate(${totalRot.toFixed(2)})`}
-    >
-      {/* Natural tapered woody olive twig */}
-      <path
-        d={`M 0 0 Q 3 ${(-spec.len * 0.45).toFixed(1)} 0 ${(-spec.len).toFixed(1)}`}
-        stroke="#5A4B3C"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        fill="none"
-      />
-      {leafNodes}
-      {/* Terminal tip leaf */}
-      <path
-        d={`M 0 ${(-spec.len).toFixed(1)} C -7 ${(-spec.len - 10).toFixed(1)}, -5 ${(-spec.len - 22).toFixed(1)}, 0 ${(-spec.len - 26).toFixed(1)} C 5 ${(-spec.len - 22).toFixed(1)}, 7 ${(-spec.len - 10).toFixed(1)}, 0 ${(-spec.len).toFixed(1)} Z`}
-        fill={spec.colorLight}
-      />
-    </g>
-  );
-}
-
 export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [lampOn, setLampOn] = useState(true);
@@ -107,11 +26,9 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
   const [ball, setBall] = useState<BallState>(() =>
     createInitialBall({ width: 980, height: 640, floorY: 575 }),
   );
-  const [leaves, setLeaves] = useState<LeafState[]>(createInitialLeaves);
 
   const boundsRef = useRef({ width: 980, height: 640, floorY: 575 });
   const ballRef = useRef<BallState>(ball);
-  const leavesRef = useRef<LeafState[]>(leaves);
   const cursorRef = useRef<{ x: number; y: number; vx: number; vy: number; active: boolean }>({
     x: 0,
     y: 0,
@@ -175,38 +92,7 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
         cur.active ? { x: cur.x, y: cur.y } : null,
       );
       ballRef.current = nextBall;
-
-      const windSources: WindSource[] = [];
-      if (cur.active && (Math.abs(cur.vx) > 6 || Math.abs(cur.vy) > 6)) {
-        windSources.push({
-          x: cur.x,
-          y: cur.y,
-          vx: cur.vx,
-          vy: cur.vy,
-          radius: Math.max(220, bounds.width * 0.25),
-        });
-      }
-      if (Math.abs(nextBall.vx) > 35 || Math.abs(nextBall.vy) > 35) {
-        windSources.push({
-          x: nextBall.x,
-          y: nextBall.y,
-          vx: nextBall.vx * 0.7,
-          vy: nextBall.vy * 0.4,
-          radius: 185,
-        });
-      }
-
-      const nextLeaves = stepLeafWind(
-        leavesRef.current,
-        bounds,
-        windSources,
-        now / 1000,
-        dt,
-      );
-      leavesRef.current = nextLeaves;
-
       setBall(nextBall);
-      setLeaves(nextLeaves);
 
       rafId = window.requestAnimationFrame(loop);
     };
@@ -242,10 +128,6 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
       tx: -nx * 14,
       ty: -ny * 9,
     });
-
-    if ((x > rect.width * 0.76 || x < rect.width * 0.2) && y > rect.height * 0.45 && Math.abs(dx) > 4) {
-      markInteracted();
-    }
   };
 
   const handleBallPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -387,61 +269,6 @@ export function CozyLivingRoom({ onFirstInteract }: CozyLivingRoomProps) {
             }}
           />
         ))}
-      </div>
-
-      {/* FOREGROUND WIND-REACTIVE OLIVE PLANTER (Bottom-Right 3D Depth Layer) */}
-      <div
-        className="pointer-events-none absolute -right-4 -bottom-4 z-20 transition-transform duration-300 ease-out"
-        style={{
-          width: "clamp(190px, 23vw, 290px)",
-          height: "clamp(220px, 31vw, 350px)",
-          transform: `translate3d(${(cameraTilt.tx * 1.45).toFixed(1)}px, ${(cameraTilt.ty * 1.1).toFixed(1)}px, 0)`,
-          filter: "drop-shadow(0 14px 20px rgba(32, 24, 16, 0.28))",
-        }}
-      >
-        <svg viewBox="0 0 210 250" className="w-full h-full overflow-visible">
-          <defs>
-            <linearGradient id="stonewarePot" x1="0%" y1="0%" x2="100%" y2="25%">
-              <stop offset="0%" stopColor="#CFC6B8" />
-              <stop offset="48%" stopColor="#B5AA9A" />
-              <stop offset="100%" stopColor="#897F71" />
-            </linearGradient>
-          </defs>
-          {RIGHT_OLIVE_BRANCHES.map((spec) => (
-            <OliveBranch
-              key={spec.leafIndex}
-              spec={spec}
-              windAngle={leaves[spec.leafIndex]?.angle ?? 0}
-            />
-          ))}
-          <ellipse cx="120" cy="196" rx="44" ry="8" fill="#463A2E" />
-          <path
-            d="M 74 196 C 68 228, 82 252, 120 252 C 158 252, 172 228, 166 196 Z"
-            fill="url(#stonewarePot)"
-          />
-          <ellipse cx="120" cy="196" rx="46" ry="7" fill="none" stroke="#DDD4C7" strokeWidth="3" />
-        </svg>
-      </div>
-
-      {/* FOREGROUND WIND-REACTIVE OLIVE SPRIGS (Bottom-Left Subtle Framing) */}
-      <div
-        className="pointer-events-none absolute -left-6 -bottom-5 z-20 transition-transform duration-300 ease-out"
-        style={{
-          width: "clamp(130px, 16vw, 200px)",
-          height: "clamp(160px, 22vw, 250px)",
-          transform: `translate3d(${(cameraTilt.tx * 1.5).toFixed(1)}px, ${(cameraTilt.ty * 1.1).toFixed(1)}px, 0)`,
-          filter: "drop-shadow(0 10px 16px rgba(32, 24, 16, 0.24))",
-        }}
-      >
-        <svg viewBox="0 0 150 210" className="w-full h-full overflow-visible">
-          {LEFT_OLIVE_SPRIGS.map((spec) => (
-            <OliveBranch
-              key={spec.leafIndex}
-              spec={spec}
-              windAngle={leaves[spec.leafIndex]?.angle ?? 0}
-            />
-          ))}
-        </svg>
       </div>
 
       {/* 3D INTERACTIVE PHYSICS BALL — Ambient Occlusion Rug Shadow */}
