@@ -53,13 +53,23 @@ npm run tauri build
 ### Run Tests
 
 ```powershell
-# Frontend unit tests (sync interpolation, romanizer, theme tokens)
+# Frontend unit tests (sync interpolation, romanizer, theme tokens, living room physics)
 npm run test
 
 # Rust unit & mock-server integration tests (LRC parser, sync engine, SQLite cache, LRCLIB & Spotify API fallback)
 cd src-tauri
 cargo test
 ```
+
+---
+
+## Deploy Website to Vercel
+
+**Ya Yey** automatically detects whether it is running inside Tauri Desktop or a standard web browser. When deployed to Vercel, the root URL (`/`) renders the interactive 3D cozy living room (with your framed wall painting, physics ball, wind-reactive olive leaves, live lyrics overlay preview, and 1-click download links pulled live from GitHub Releases):
+
+1. Go to [vercel.com/new](https://vercel.com/new) and import **`bakayayeto/ya-yey`**.
+2. Keep the auto-detected settings from `vercel.json` (`Framework: Vite`, `Build Command: npm run build`, `Output Directory: dist`).
+3. Click **Deploy**—every push to `main` will automatically update your live website, and the download button always points to your latest signed GitHub Release installer.
 
 ---
 
